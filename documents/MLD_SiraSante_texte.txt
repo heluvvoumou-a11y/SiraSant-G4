@@ -1,4 +1,5 @@
-2. MLD : notation relationnelle
+SiraSanté : MLD : notation relationnelle (forme texte)
+La clé primaire est soulignée et chaque clé étrangère est précédée de #.
 Utilisateur (idUtilisateur, nom, prenom, identifiant, motDePasseHash, role, actif)
 Patient (idPatient, numeroDossier, nom, prenom, dateNaissance, sexe, quartier, telephone, contactNom, contactTelephone)
 Visite (idVisite, dateHeure, service, statut, #idPatient, #idAgentAccueil, #idRdv)
@@ -17,3 +18,5 @@ SessionCaisse (idSession, dateCaisse, statut, totalAttendu, montantCompte, ecart
 Rapport (idRapport, mois, annee, dateGeneration, contenu, #idMedecinChef)
 RappelSMS (idRappel, telephone, message, dateEnvoiPrevue, statut, #idRdv)
 ConflitSync (idConflit, entite, idEntite, ancienneValeur, nouvelleValeur, dateConflit, vuParMedecinChef)
+JournalAction (idJournal, dateAction, action, entite, idEntite, details, #idUtilisateur)
+
