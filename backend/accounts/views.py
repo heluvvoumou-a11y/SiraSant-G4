@@ -64,3 +64,26 @@ def modifier_role_view(request, user_id):
         "accounts/modifier_role.html",
         {"form": form, "cible": cible},
     )
+
+
+from django.contrib.auth import authenticate, login, logout
+
+
+def connexion_view(request):
+    if request.method == "POST":
+        username = request.POST.get("username", "").strip()
+        password = request.POST.get("password", "")
+        user = authenticate(request, username=username, password=password)
+        if user is not None and user.is_active:
+            login(request, user)
+            next_url = request.GET.get("next") or "creer_compte"
+            return redirect(next_url)
+        messages.error(request, "Identifiants invalides ou compte inactif.")
+    return render(request, "accounts/connexion.html")
+
+
+@login_required
+def deconnexion_view(request):
+    logout(request)
+    messages.info(request, "Vous êtes déconnecté.")
+    return redirect("login")
