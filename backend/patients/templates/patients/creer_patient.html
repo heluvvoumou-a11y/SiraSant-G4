@@ -7,6 +7,8 @@
 <body>
     <h1>Créer un dossier patient</h1>
 
+    <p><a href="{% url 'patients:liste_patients' %}">← Retour à la liste des patients</a></p>
+
     {% if messages %}
         <ul>
             {% for message in messages %}
