@@ -87,3 +87,25 @@ def deconnexion_view(request):
     logout(request)
     messages.info(request, "Vous êtes déconnecté.")
     return redirect("login")
+
+from .audit import enregistrer_action
+from .models import JournalAction
+
+
+def exemple_connexion_reussie(request, user):
+    enregistrer_action(
+        action=JournalAction.TypeAction.CONNEXION,
+        utilisateur=user,
+        request=request,
+        cible=f"User:{user.pk} ({user.username})",
+        details=f"Connexion réussie avec le rôle {getattr(user, 'role', 'N/A')}.",
+    )
+
+
+def exemple_modification_role(request, utilisateur_cible, ancien_role, nouveau_role):
+    enregistrer_action(
+        action=JournalAction.TypeAction.MODIFICATION_ROLE,
+        request=request,
+        cible=f"User:{utilisateur_cible.pk} ({utilisateur_cible.username})",
+        details=f"Rôle modifié de '{ancien_role}' vers '{nouveau_role}'.",
+    )
