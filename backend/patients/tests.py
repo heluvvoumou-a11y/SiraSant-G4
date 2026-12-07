@@ -1,8 +1,10 @@
 from unittest.mock import patch
 from django.db import IntegrityError
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone
 
+from accounts.models import User
 from patients.models import DOSSIER_REGEX, Patient
 
 
@@ -15,6 +17,7 @@ class PatientModelTest(TestCase):
             sexe=Patient.Sexe.FEMININ,
             telephone="70000001",
             adresse_quartier="Baco Djicoroni",
+            age_declare=28,
         )
         patient2 = Patient.objects.create(
             nom="Traore",
@@ -22,6 +25,7 @@ class PatientModelTest(TestCase):
             sexe=Patient.Sexe.MASCULIN,
             telephone="70000002",
             adresse_quartier="Hamdallaye",
+            age_declare=35,
         )
 
         annee_courante = timezone.localdate().year
@@ -32,18 +36,29 @@ class PatientModelTest(TestCase):
         self.assertEqual(patient2.numero_dossier, f"BKD-{annee_courante}-00002")
 
     def test_numero_dossier_reste_unique(self):
-        p1 = Patient.objects.create(nom="Coulibaly", prenom="Sekou", sexe=Patient.Sexe.MASCULIN)
+        p1 = Patient.objects.create(
+            nom="Coulibaly",
+            prenom="Sekou",
+            sexe=Patient.Sexe.MASCULIN,
+            age_declare=40,
+        )
         p2 = Patient(
             nom="Keita",
             prenom="Mariam",
             sexe=Patient.Sexe.FEMININ,
+            age_declare=25,
             numero_dossier=p1.numero_dossier,
         )
         with self.assertRaises(IntegrityError):
             p2.save()
 
     def test_numero_dossier_ne_change_pas_lors_de_la_mise_a_jour(self):
-        patient = Patient.objects.create(nom="Sissoko", prenom="Fatoumata", sexe=Patient.Sexe.FEMININ)
+        patient = Patient.objects.create(
+            nom="Sissoko",
+            prenom="Fatoumata",
+            sexe=Patient.Sexe.FEMININ,
+            age_declare=30,
+        )
         numero_initial = patient.numero_dossier
         patient.telephone = "76543210"
         patient.save()
@@ -51,12 +66,162 @@ class PatientModelTest(TestCase):
         self.assertEqual(patient.numero_dossier, numero_initial)
 
     def test_str_patient(self):
-        patient = Patient.objects.create(nom="Konate", prenom="Ibrahim", sexe=Patient.Sexe.MASCULIN)
+        patient = Patient.objects.create(
+            nom="Konate",
+            prenom="Ibrahim",
+            sexe=Patient.Sexe.MASCULIN,
+            age_declare=22,
+        )
         self.assertIn(patient.numero_dossier, str(patient))
         self.assertIn("KONATE", str(patient))
 
     def test_changement_annee_remet_compteur_a_00001(self):
         with patch("patients.models.timezone.localdate") as mock_date:
             mock_date.return_value.year = 2027
-            p_2027 = Patient.objects.create(nom="Camara", prenom="Oumar", sexe=Patient.Sexe.MASCULIN)
+            p_2027 = Patient.objects.create(
+                nom="Camara",
+                prenom="Oumar",
+                sexe=Patient.Sexe.MASCULIN,
+                age_declare=19,
+            )
             self.assertEqual(p_2027.numero_dossier, "BKD-2027-00001")
+
+
+@override_settings(DEBUG=False)
+class CreationDossierPatientViewTest(TestCase):
+
+    def setUp(self):
+        self.reception = User.objects.create_user(
+            username="reception_agent",
+            password="Password123!",
+            role=User.Role.RECEPTIONNISTE,
+        )
+        self.caissier = User.objects.create_user(
+            username="caissier_agent",
+            password="Password123!",
+            role=User.Role.CAISSIER,
+        )
+
+    def test_reception_peut_creer_dossier_patient_avec_numero_genere(self):
+        self.client.login(username="reception_agent", password="Password123!")
+        url = reverse("patients:creer_patient")
+
+        response = self.client.post(
+            url,
+            data={
+                "nom": "Sangare",
+                "prenom": "Aminata",
+                "sexe": Patient.Sexe.FEMININ,
+                "age_declare": 29,
+                "telephone": "78112233",
+                "adresse_quartier": "Kalaban Coura",
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        patient = Patient.objects.get(nom="Sangare", prenom="Aminata")
+        self.assertRegex(patient.numero_dossier, DOSSIER_REGEX)
+        self.assertEqual(patient.cree_par, self.reception)
+        self.assertContains(response, patient.numero_dossier)
+
+    def test_creation_echoue_sans_date_naissance_ni_age(self):
+        self.client.login(username="reception_agent", password="Password123!")
+        url = reverse("patients:creer_patient")
+
+        response = self.client.post(
+            url,
+            data={
+                "nom": "Maiga",
+                "prenom": "Boubacar",
+                "sexe": Patient.Sexe.MASCULIN,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Patient.objects.count(), 0)
+        self.assertContains(response, "date de naissance ou l&#x27;âge déclaré")
+
+    def test_caissier_refuse_sur_creation_dossier_patient(self):
+        self.client.login(username="caissier_agent", password="Password123!")
+        url = reverse("patients:creer_patient")
+
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 403)
+
+
+@override_settings(DEBUG=False)
+class RechercheConsultationDossierPatientViewTest(TestCase):
+
+    def setUp(self):
+        self.infirmier = User.objects.create_user(
+            username="infirmier_soins",
+            password="Password123!",
+            role=User.Role.INFIRMIER,
+        )
+        self.caissier = User.objects.create_user(
+            username="caissier_test",
+            password="Password123!",
+            role=User.Role.CAISSIER,
+        )
+        self.patient_a = Patient.objects.create(
+            nom="Diarra",
+            prenom="Aissata",
+            sexe=Patient.Sexe.FEMININ,
+            age_declare=27,
+            telephone="70112233",
+            adresse_quartier="Baco Djicoroni",
+            personne_contact_nom="Mamadou Diarra",
+            personne_contact_telephone="76112233",
+            cree_par=self.infirmier,
+        )
+        self.patient_b = Patient.objects.create(
+            nom="Traore",
+            prenom="Moussa",
+            sexe=Patient.Sexe.MASCULIN,
+            age_declare=42,
+            telephone="79001122",
+            adresse_quartier="Kabala",
+            cree_par=self.infirmier,
+        )
+
+    def test_recherche_par_numero_dossier_nom_ou_telephone(self):
+        self.client.login(username="infirmier_soins", password="Password123!")
+        url = reverse("patients:liste_patients")
+
+        res_num = self.client.get(url, {"q": self.patient_a.numero_dossier})
+        self.assertEqual(res_num.status_code, 200)
+        self.assertContains(res_num, self.patient_a.numero_dossier)
+        self.assertNotContains(res_num, self.patient_b.numero_dossier)
+
+        res_nom = self.client.get(url, {"q": "Traore"})
+        self.assertContains(res_nom, "Traore")
+        self.assertNotContains(res_nom, "Diarra")
+
+        res_tel = self.client.get(url, {"q": "70112233"})
+        self.assertContains(res_tel, "Aissata")
+
+    def test_recherche_sans_resultat_affiche_message(self):
+        self.client.login(username="infirmier_soins", password="Password123!")
+        response = self.client.get(reverse("patients:liste_patients"), {"q": "INEXISTANT-999"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Aucun dossier patient trouvé.")
+
+    def test_consultation_detail_dossier_patient(self):
+        self.client.login(username="infirmier_soins", password="Password123!")
+        url = reverse("patients:detail_patient", args=[self.patient_a.pk])
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.patient_a.numero_dossier)
+        self.assertContains(response, "Baco Djicoroni")
+        self.assertContains(response, "Mamadou Diarra")
+
+    def test_caissier_refuse_sur_liste_et_detail_patient(self):
+        self.client.login(username="caissier_test", password="Password123!")
+
+        res_liste = self.client.get(reverse("patients:liste_patients"))
+        self.assertEqual(res_liste.status_code, 403)
+
+        res_detail = self.client.get(reverse("patients:detail_patient", args=[self.patient_a.pk]))
+        self.assertEqual(res_detail.status_code, 403)

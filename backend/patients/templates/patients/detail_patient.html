@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Dossier {{ patient.numero_dossier }} - SiraSanté</title>
+</head>
+<body>
+    <h1>Dossier patient : {{ patient.numero_dossier }}</h1>
+
+    <p>
+        <a href="{% url 'patients:liste_patients' %}">← Retour à la liste des patients</a> |
+        <a href="{% url 'patients:creer_patient' %}">+ Nouveau dossier patient</a>
+    </p>
+
+    {% if messages %}
+        <ul>
+            {% for message in messages %}
+                <li>{{ message }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    <h2>Identité</h2>
+    <p><strong>Numéro de dossier :</strong> {{ patient.numero_dossier }}</p>
+    <p><strong>Nom :</strong> {{ patient.nom }}</p>
+    <p><strong>Prénom :</strong> {{ patient.prenom }}</p>
+    <p><strong>Sexe :</strong> {{ patient.get_sexe_display }}</p>
+    {% if patient.date_naissance %}
+        <p><strong>Date de naissance :</strong> {{ patient.date_naissance }}</p>
+    {% endif %}
+    {% if patient.age_declare is not None %}
+        <p><strong>Âge déclaré :</strong> {{ patient.age_declare }} ans</p>
+    {% endif %}
+
+    <h2>Coordonnées et contact d'urgence</h2>
+    <p><strong>Téléphone :</strong> {{ patient.telephone|default:"Non renseigné" }}</p>
+    <p><strong>Adresse / Quartier :</strong> {{ patient.adresse_quartier|default:"Non renseignée" }}</p>
+    <p><strong>Personne à contacter :</strong> {{ patient.personne_contact_nom|default:"Non renseignée" }}</p>
+    <p><strong>Téléphone contact :</strong> {{ patient.personne_contact_telephone|default:"Non renseigné" }}</p>
+
+    <h2>Suivi administratif</h2>
+    <p><strong>Créé par :</strong> {% if patient.cree_par %}{{ patient.cree_par.get_username }}{% else %}Système{% endif %}</p>
+    <p><strong>Date de création :</strong> {{ patient.date_creation }}</p>
+    <p><strong>Dernière mise à jour :</strong> {{ patient.date_mise_a_jour }}</p>
+</body>
+</html>

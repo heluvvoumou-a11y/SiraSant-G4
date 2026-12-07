@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Dossiers patients - SiraSanté</title>
+</head>
+<body>
+    <h1>Dossiers patients</h1>
+
+    <p><a href="{% url 'patients:creer_patient' %}">+ Nouveau dossier patient</a></p>
+
+    {% if messages %}
+        <ul>
+            {% for message in messages %}
+                <li>{{ message }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    <form method="get">
+        <label for="champ-recherche">Recherche (N° dossier, nom, prénom, téléphone) :</label>
+        <input
+            id="champ-recherche"
+            type="text"
+            name="q"
+            value="{{ requete_recherche }}"
+            placeholder="Ex. : BKD-2026-00001 ou Traore"
+        >
+
+        <label for="filtre-sexe">Sexe :</label>
+        <select id="filtre-sexe" name="sexe">
+            <option value="">Tous</option>
+            <option value="M" {% if filtre_sexe == "M" %}selected{% endif %}>Masculin</option>
+            <option value="F" {% if filtre_sexe == "F" %}selected{% endif %}>Féminin</option>
+        </select>
+
+        <button type="submit">Rechercher</button>
+        {% if requete_recherche or filtre_sexe %}
+            <a href="{% url 'patients:liste_patients' %}">Réinitialiser</a>
+        {% endif %}
+    </form>
+
+    <p><strong>Résultats :</strong> {{ total_resultats }} dossier(s)</p>
+
+    {% if patients %}
+        <table border="1" cellpadding="6" cellspacing="0">
+            <thead>
+                <tr>
+                    <th>N° Dossier</th>
+                    <th>Nom</th>
+                    <th>Prénom</th>
+                    <th>Sexe</th>
+                    <th>Téléphone</th>
+                    <th>Quartier / Adresse</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for patient in patients %}
+                    <tr>
+                        <td>{{ patient.numero_dossier }}</td>
+                        <td>{{ patient.nom }}</td>
+                        <td>{{ patient.prenom }}</td>
+                        <td>{{ patient.get_sexe_display }}</td>
+                        <td>{{ patient.telephone|default:"-" }}</td>
+                        <td>{{ patient.adresse_quartier|default:"-" }}</td>
+                        <td>
+                            <a href="{% url 'patients:detail_patient' patient.pk %}">Consulter</a>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        {% if page_obj.has_other_pages %}
+            <div>
+                {% if page_obj.has_previous %}
+                    <a href="?page={{ page_obj.previous_page_number }}&q={{ requete_recherche }}&sexe={{ filtre_sexe }}">Précédent</a>
+                {% endif %}
+                <span>Page {{ page_obj.number }} sur {{ page_obj.paginator.num_pages }}</span>
+                {% if page_obj.has_next %}
+                    <a href="?page={{ page_obj.next_page_number }}&q={{ requete_recherche }}&sexe={{ filtre_sexe }}">Suivant</a>
+                {% endif %}
+            </div>
+        {% endif %}
+    {% else %}
+        <p>Aucun dossier patient trouvé.</p>
+    {% endif %}
+</body>
+</html>
