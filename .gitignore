@@ -1,0 +1,22 @@
+﻿# Python / Django
+backend/venv/
+**/__pycache__/
+*.py[cod]
+*.sqlite3
+*.log
+.env
+.env.*
+
+# Flutter / Dart
+frontend/.dart_tool/
+frontend/build/
+frontend/.packages
+frontend/.flutter-plugins
+frontend/.flutter-plugins-dependencies
+frontend/android/local.properties
+frontend/ios/Flutter/Generated.xcconfig
+frontend/ios/Flutter/flutter_export_environment.sh
+
+# IDE
+.vscode/
+.idea/
