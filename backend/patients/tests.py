@@ -1,0 +1,150 @@
+from unittest.mock import patch
+from django.db import IntegrityError
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from accounts.models import User
+from patients.models import DOSSIER_REGEX, Patient
+
+
+class PatientModelTest(TestCase):
+
+    def test_generation_automatique_numero_dossier_format_bkd_aaaa_nnnnn(self):
+        patient1 = Patient.objects.create(
+            nom="Diarra",
+            prenom="Aissata",
+            sexe=Patient.Sexe.FEMININ,
+            telephone="70000001",
+            adresse_quartier="Baco Djicoroni",
+            age_declare=28,
+        )
+        patient2 = Patient.objects.create(
+            nom="Traore",
+            prenom="Moussa",
+            sexe=Patient.Sexe.MASCULIN,
+            telephone="70000002",
+            adresse_quartier="Hamdallaye",
+            age_declare=35,
+        )
+
+        annee_courante = timezone.localdate().year
+        self.assertIsNotNone(patient1.numero_dossier)
+        self.assertRegex(patient1.numero_dossier, DOSSIER_REGEX)
+        self.assertTrue(patient1.numero_dossier.startswith(f"BKD-{annee_courante}-"))
+        self.assertEqual(patient1.numero_dossier, f"BKD-{annee_courante}-00001")
+        self.assertEqual(patient2.numero_dossier, f"BKD-{annee_courante}-00002")
+
+    def test_numero_dossier_reste_unique(self):
+        p1 = Patient.objects.create(
+            nom="Coulibaly",
+            prenom="Sekou",
+            sexe=Patient.Sexe.MASCULIN,
+            age_declare=40,
+        )
+        p2 = Patient(
+            nom="Keita",
+            prenom="Mariam",
+            sexe=Patient.Sexe.FEMININ,
+            age_declare=25,
+            numero_dossier=p1.numero_dossier,
+        )
+        with self.assertRaises(IntegrityError):
+            p2.save()
+
+    def test_numero_dossier_ne_change_pas_lors_de_la_mise_a_jour(self):
+        patient = Patient.objects.create(
+            nom="Sissoko",
+            prenom="Fatoumata",
+            sexe=Patient.Sexe.FEMININ,
+            age_declare=30,
+        )
+        numero_initial = patient.numero_dossier
+        patient.telephone = "76543210"
+        patient.save()
+        patient.refresh_from_db()
+        self.assertEqual(patient.numero_dossier, numero_initial)
+
+    def test_str_patient(self):
+        patient = Patient.objects.create(
+            nom="Konate",
+            prenom="Ibrahim",
+            sexe=Patient.Sexe.MASCULIN,
+            age_declare=22,
+        )
+        self.assertIn(patient.numero_dossier, str(patient))
+        self.assertIn("KONATE", str(patient))
+
+    def test_changement_annee_remet_compteur_a_00001(self):
+        with patch("patients.models.timezone.localdate") as mock_date:
+            mock_date.return_value.year = 2027
+            p_2027 = Patient.objects.create(
+                nom="Camara",
+                prenom="Oumar",
+                sexe=Patient.Sexe.MASCULIN,
+                age_declare=19,
+            )
+            self.assertEqual(p_2027.numero_dossier, "BKD-2027-00001")
+
+
+@override_settings(DEBUG=False)
+class CreationDossierPatientViewTest(TestCase):
+
+    def setUp(self):
+        self.reception = User.objects.create_user(
+            username="reception_agent",
+            password="Password123!",
+            role=User.Role.RECEPTIONNISTE,
+        )
+        self.caissier = User.objects.create_user(
+            username="caissier_agent",
+            password="Password123!",
+            role=User.Role.CAISSIER,
+        )
+
+    def test_reception_peut_creer_dossier_patient_avec_numero_genere(self):
+        self.client.login(username="reception_agent", password="Password123!")
+        url = reverse("patients:creer_patient")
+
+        response = self.client.post(
+            url,
+            data={
+                "nom": "Sangare",
+                "prenom": "Aminata",
+                "sexe": Patient.Sexe.FEMININ,
+                "age_declare": 29,
+                "telephone": "78112233",
+                "adresse_quartier": "Kalaban Coura",
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        patient = Patient.objects.get(nom="Sangare", prenom="Aminata")
+        self.assertRegex(patient.numero_dossier, DOSSIER_REGEX)
+        self.assertEqual(patient.cree_par, self.reception)
+        self.assertContains(response, patient.numero_dossier)
+
+    def test_creation_echoue_sans_date_naissance_ni_age(self):
+        self.client.login(username="reception_agent", password="Password123!")
+        url = reverse("patients:creer_patient")
+
+        response = self.client.post(
+            url,
+            data={
+                "nom": "Maiga",
+                "prenom": "Boubacar",
+                "sexe": Patient.Sexe.MASCULIN,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Patient.objects.count(), 0)
+        self.assertContains(response, "date de naissance ou l&#x27;âge déclaré")
+
+    def test_caissier_refuse_sur_creation_dossier_patient(self):
+        self.client.login(username="caissier_agent", password="Password123!")
+        url = reverse("patients:creer_patient")
+
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 403)
