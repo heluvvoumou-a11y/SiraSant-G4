@@ -5,6 +5,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import User
+
 from patients.models import DOSSIER_REGEX, Patient
 
 
@@ -72,6 +73,7 @@ class PatientModelTest(TestCase):
             sexe=Patient.Sexe.MASCULIN,
             age_declare=22,
         )
+        patient = Patient.objects.create(nom="Konate", prenom="Ibrahim", sexe=Patient.Sexe.MASCULIN)
         self.assertIn(patient.numero_dossier, str(patient))
         self.assertIn("KONATE", str(patient))
 

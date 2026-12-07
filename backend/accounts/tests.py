@@ -1,5 +1,45 @@
-from django.test import TestCase
+from django.contrib.messages.storage.fallback import FallbackStorage
+from django.core.exceptions import PermissionDenied
+from django.http import HttpResponse
+from django.test import RequestFactory, TestCase, override_settings
+from django.urls import path
+
 from accounts.models import User
+from accounts.permissions import (
+    accueil_et_soins_requis,
+    admin_requis,
+    caisse_requis,
+    medecin_chef_requis,
+    roles_requis,
+)
+
+
+@admin_requis
+def _vue_admin_test(request):
+    return HttpResponse("Admin OK")
+
+
+@accueil_et_soins_requis
+def _vue_soins_test(request):
+    return HttpResponse("Soins OK")
+
+
+@caisse_requis
+def _vue_caisse_test(request):
+    return HttpResponse("Caisse OK")
+
+
+@medecin_chef_requis
+def _vue_medecin_chef_test(request):
+    return HttpResponse("Medecin Chef OK")
+
+
+urlpatterns = [
+    path("test-admin/", _vue_admin_test, name="test_admin"),
+    path("test-soins/", _vue_soins_test, name="test_soins"),
+    path("test-caisse/", _vue_caisse_test, name="test_caisse"),
+    path("test-medecin-chef/", _vue_medecin_chef_test, name="test_medecin_chef"),
+]
 
 
 class UserModelTest(TestCase):
@@ -32,4 +72,93 @@ class UserModelTest(TestCase):
         )
 
         self.assertEqual(user.get_role_display(), "Infirmier")
-# Create your tests here.
+
+
+@override_settings(DEBUG=False, ROOT_URLCONF=__name__)
+class ControleDroitsParRoleTest(TestCase):
+
+    def setUp(self):
+        self.factory = RequestFactory()
+        self.admin = User.objects.create_user(
+            username="admin_user",
+            password="Password123!",
+            role=User.Role.ADMIN,
+        )
+        self.caissier = User.objects.create_user(
+            username="caissier_user",
+            password="Password123!",
+            role=User.Role.CAISSIER,
+        )
+        self.infirmier = User.objects.create_user(
+            username="infirmier_user",
+            password="Password123!",
+            role=User.Role.INFIRMIER,
+        )
+        self.reception = User.objects.create_user(
+            username="reception_user",
+            password="Password123!",
+            role=User.Role.RECEPTIONNISTE,
+        )
+        self.medecin_chef = User.objects.create_user(
+            username="chef_user",
+            password="Password123!",
+            role=User.Role.MEDECIN_CHEF,
+        )
+
+    def _preparer_requete(self, path_url, user):
+        req = self.factory.get(path_url)
+        req.user = user
+        setattr(req, "session", self.client.session)
+        setattr(req, "_messages", FallbackStorage(req))
+        return req
+
+    def test_admin_accede_route_admin(self):
+        self.client.login(username="admin_user", password="Password123!")
+        response = self.client.get("/test-admin/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Admin OK")
+
+    def test_non_admin_refuse_route_admin_avec_403(self):
+        self.client.login(username="caissier_user", password="Password123!")
+        response = self.client.get("/test-admin/")
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, "Accès refusé", status_code=403)
+
+    def test_caissier_refuse_sur_soins_mais_autorise_sur_caisse(self):
+        self.client.login(username="caissier_user", password="Password123!")
+
+        res_soins = self.client.get("/test-soins/")
+        self.assertEqual(res_soins.status_code, 403)
+
+        res_caisse = self.client.get("/test-caisse/")
+        self.assertEqual(res_caisse.status_code, 200)
+        self.assertContains(res_caisse, "Caisse OK")
+
+    def test_reception_autorise_sur_soins_mais_refuse_sur_caisse(self):
+        self.client.login(username="reception_user", password="Password123!")
+
+        res_soins = self.client.get("/test-soins/")
+        self.assertEqual(res_soins.status_code, 200)
+        self.assertContains(res_soins, "Soins OK")
+
+        res_caisse = self.client.get("/test-caisse/")
+        self.assertEqual(res_caisse.status_code, 403)
+
+    def test_medecin_chef_accede_page_medecin_chef(self):
+        self.client.login(username="chef_user", password="Password123!")
+        response = self.client.get("/test-medecin-chef/")
+        self.assertEqual(response.status_code, 200)
+
+        self.client.logout()
+        self.client.login(username="infirmier_user", password="Password123!")
+        response_ko = self.client.get("/test-medecin-chef/")
+        self.assertEqual(response_ko.status_code, 403)
+
+    def test_decorateur_roles_requis_leve_permission_denied(self):
+        @roles_requis(User.Role.SAGE_FEMME)
+        def vue_sage_femme(request):
+            return HttpResponse("Sage-femme OK")
+
+        req = self._preparer_requete("/sage-femme/", self.infirmier)
+        with self.assertRaises(PermissionDenied):
+            vue_sage_femme(req)
