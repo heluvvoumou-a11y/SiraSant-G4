@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Dossier {{ patient.numero_dossier }} - SiraSanté</title>
+</head>
+<body>
+    <h1>Dossier patient : {{ patient.numero_dossier }}</h1>
+
+    {% if messages %}
+        <ul>
+            {% for message in messages %}
+                <li>{{ message }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    <p><strong>Nom :</strong> {{ patient.nom }}</p>
+    <p><strong>Prénom :</strong> {{ patient.prenom }}</p>
+    <p><strong>Sexe :</strong> {{ patient.get_sexe_display }}</p>
+    {% if patient.date_naissance %}
+        <p><strong>Date de naissance :</strong> {{ patient.date_naissance }}</p>
+    {% endif %}
+    {% if patient.age_declare is not None %}
+        <p><strong>Âge déclaré :</strong> {{ patient.age_declare }} ans</p>
+    {% endif %}
+    <p><strong>Téléphone :</strong> {{ patient.telephone|default:"Non renseigné" }}</p>
+    <p><strong>Adresse / Quartier :</strong> {{ patient.adresse_quartier|default:"Non renseignée" }}</p>
+
+    <p><a href="{% url 'patients:creer_patient' %}">Créer un autre dossier patient</a></p>
+</body>
+</html>
