@@ -36,3 +36,15 @@ class CreationCompteAdminForm(forms.ModelForm):
         if commit:
             user.save()
         return user
+
+
+class ModificationRoleForm(forms.ModelForm):
+    class Meta:
+        model = User
+        fields = ["role", "is_active"]
+
+    def clean_role(self):
+        role = self.cleaned_data.get("role")
+        if role not in dict(User.Role.choices).keys():
+            raise forms.ValidationError("Rôle invalide.")
+        return role
