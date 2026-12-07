@@ -7,8 +7,8 @@ from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .forms import PatientCreationForm
-from .models import Patient
+from .forms import PatientCreationForm, VisiteCreationForm
+from .models import Patient, Visite
 
 User = get_user_model()
 
@@ -98,4 +98,41 @@ def detail_patient_view(request, patient_id):
         Patient.objects.select_related("cree_par"),
         pk=patient_id,
     )
-    return render(request, "patients/detail_patient.html", {"patient": patient})
+    visites = patient.visites.select_related("agent_accueil").order_by("-date_heure", "-id")
+    return render(
+        request,
+        "patients/detail_patient.html",
+        {
+            "patient": patient,
+            "visites": visites,
+        },
+    )
+
+
+@login_required
+@_verifier_droit_patient
+def creer_visite_view(request, patient_id):
+    patient = get_object_or_404(Patient, pk=patient_id)
+    if request.method == "POST":
+        form = VisiteCreationForm(request.POST)
+        if form.is_valid():
+            visite = form.save(commit=False)
+            visite.patient = patient
+            visite.agent_accueil = request.user
+            visite.save()
+            messages.success(
+                request,
+                f"Visite ({visite.get_service_display()}) enregistrée pour {patient.numero_dossier}.",
+            )
+            return redirect("patients:detail_patient", patient_id=patient.pk)
+    else:
+        form = VisiteCreationForm()
+
+    return render(
+        request,
+        "patients/creer_visite.html",
+        {
+            "patient": patient,
+            "form": form,
+        },
+    )

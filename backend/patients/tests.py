@@ -225,3 +225,57 @@ class RechercheConsultationDossierPatientViewTest(TestCase):
 
         res_detail = self.client.get(reverse("patients:detail_patient", args=[self.patient_a.pk]))
         self.assertEqual(res_detail.status_code, 403)
+
+
+@override_settings(DEBUG=False)
+class CreationVisiteViewTest(TestCase):
+
+    def setUp(self):
+        self.reception = User.objects.create_user(
+            username="reception_visite",
+            password="Password123!",
+            role=User.Role.RECEPTIONNISTE,
+        )
+        self.caissier = User.objects.create_user(
+            username="caissier_visite",
+            password="Password123!",
+            role=User.Role.CAISSIER,
+        )
+        self.patient = Patient.objects.create(
+            nom="Sidibe",
+            prenom="Kadia",
+            sexe=Patient.Sexe.FEMININ,
+            age_declare=24,
+            telephone="75001122",
+            adresse_quartier="Kalabancoro",
+            cree_par=self.reception,
+        )
+
+    def test_reception_peut_creer_visite_pour_patient(self):
+        self.client.login(username="reception_visite", password="Password123!")
+        url = reverse("patients:creer_visite", args=[self.patient.pk])
+
+        response = self.client.post(
+            url,
+            data={
+                "service": "CONSULTATION",
+                "statut": "EN_ATTENTE",
+                "date_heure": "2026-12-07T23:30",
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.patient.visites.count(), 1)
+        visite = self.patient.visites.first()
+        self.assertEqual(visite.service, "CONSULTATION")
+        self.assertEqual(visite.statut, "EN_ATTENTE")
+        self.assertEqual(visite.agent_accueil, self.reception)
+        self.assertContains(response, "Consultation générale")
+
+    def test_caissier_refuse_sur_creation_visite(self):
+        self.client.login(username="caissier_visite", password="Password123!")
+        url = reverse("patients:creer_visite", args=[self.patient.pk])
+
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 403)

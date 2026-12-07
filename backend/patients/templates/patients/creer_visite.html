@@ -1,0 +1,48 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Nouvelle visite - {{ patient.numero_dossier }}</title>
+</head>
+<body>
+    <h1>Nouvelle visite</h1>
+    <p>
+        <strong>Patient :</strong> {{ patient.nom|upper }} {{ patient.prenom }}
+        ({{ patient.numero_dossier }})
+    </p>
+
+    {% if messages %}
+        <ul>
+            {% for message in messages %}
+                <li>{{ message }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    <form method="post">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+
+        <div>
+            <label for="id_service">Service demandé :</label>
+            {{ form.service }}
+            {{ form.service.errors }}
+        </div>
+
+        <div>
+            <label for="id_statut">Statut :</label>
+            {{ form.statut }}
+            {{ form.statut.errors }}
+        </div>
+
+        <div>
+            <label for="id_date_heure">Date et heure de visite :</label>
+            {{ form.date_heure }}
+            {{ form.date_heure.errors }}
+        </div>
+
+        <button type="submit">Enregistrer la visite</button>
+        <a href="{% url 'patients:detail_patient' patient.pk %}">Annuler</a>
+    </form>
+</body>
+</html>
