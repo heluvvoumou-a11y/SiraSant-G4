@@ -279,3 +279,52 @@ class CreationVisiteViewTest(TestCase):
 
         response = self.client.get(url)
         self.assertEqual(response.status_code, 403)
+
+
+@override_settings(DEBUG=False)
+class HistoriqueVisitesEtBaseTemplateTest(TestCase):
+
+    def setUp(self):
+        self.infirmier = User.objects.create_user(
+            username="infirmier_histo",
+            password="Password123!",
+            role=User.Role.INFIRMIER,
+        )
+        self.patient = Patient.objects.create(
+            nom="Keita",
+            prenom="Sali",
+            sexe=Patient.Sexe.FEMININ,
+            age_declare=31,
+            telephone="74009988",
+            adresse_quartier="Kalabancoro",
+            cree_par=self.infirmier,
+        )
+
+    def test_historique_visites_affiche_sur_fiche_patient_avec_base_template(self):
+        self.client.login(username="infirmier_histo", password="Password123!")
+        url_visite = reverse("patients:creer_visite", args=[self.patient.pk])
+
+        self.client.post(
+            url_visite,
+            data={
+                "service": "CPN",
+                "statut": "EN_COURS",
+                "date_heure": "2026-12-08T00:15",
+            },
+        )
+        self.client.post(
+            url_visite,
+            data={
+                "service": "VACCINATION",
+                "statut": "TERMINEE",
+                "date_heure": "2026-12-08T00:30",
+            },
+        )
+
+        response = self.client.get(reverse("patients:detail_patient", args=[self.patient.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "base.html")
+        self.assertContains(response, "Historique des visites (2)")
+        self.assertContains(response, "Consultation prénatale (CPN)")
+        self.assertContains(response, "Vaccination")
+        self.assertContains(response, "infirmier_histo")
