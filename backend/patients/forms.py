@@ -1,6 +1,6 @@
 from django import forms
 from django.utils import timezone
-from .models import Patient
+from .models import Patient, Visite
 
 
 class PatientCreationForm(forms.ModelForm):
@@ -57,3 +57,33 @@ class PatientCreationForm(forms.ModelForm):
                 "Veuillez renseigner la date de naissance ou l'âge déclaré du patient."
             )
         return cleaned_data
+
+
+class VisiteCreationForm(forms.ModelForm):
+
+    class Meta:
+        model = Visite
+        fields = [
+            "service",
+            "statut",
+            "date_heure",
+        ]
+        widgets = {
+            "date_heure": forms.DateTimeInput(
+                attrs={"type": "datetime-local"},
+                format="%Y-%m-%dT%H:%M",
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["date_heure"].input_formats = ["%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"]
+        if not self.is_bound and not self.initial.get("date_heure"):
+            now_local = timezone.localtime(timezone.now())
+            self.initial["date_heure"] = now_local.strftime("%Y-%m-%dT%H:%M")
+
+    def clean_service(self):
+        service = (self.cleaned_data.get("service") or "").strip()
+        if not service:
+            raise forms.ValidationError("Veuillez sélectionner un service.")
+        return service

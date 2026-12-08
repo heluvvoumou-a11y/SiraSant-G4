@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
@@ -9,7 +9,8 @@
 
     <p>
         <a href="{% url 'patients:liste_patients' %}">← Retour à la liste des patients</a> |
-        <a href="{% url 'patients:creer_patient' %}">+ Nouveau dossier patient</a>
+        <a href="{% url 'patients:creer_patient' %}">+ Nouveau dossier patient</a> |
+        <a href="{% url 'patients:creer_visite' patient.pk %}">+ Nouvelle visite</a>
     </p>
 
     {% if messages %}
@@ -37,6 +38,20 @@
     <p><strong>Adresse / Quartier :</strong> {{ patient.adresse_quartier|default:"Non renseignée" }}</p>
     <p><strong>Personne à contacter :</strong> {{ patient.personne_contact_nom|default:"Non renseignée" }}</p>
     <p><strong>Téléphone contact :</strong> {{ patient.personne_contact_telephone|default:"Non renseigné" }}</p>
+
+    <h2>Visites</h2>
+    {% if visites %}
+        <ul>
+            {% for visite in visites %}
+                <li>
+                    {{ visite.date_heure }} — {{ visite.get_service_display }} ({{ visite.get_statut_display }})
+                    {% if visite.agent_accueil %} — Agent : {{ visite.agent_accueil.get_username }}{% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p>Aucune visite enregistrée pour ce patient.</p>
+    {% endif %}
 
     <h2>Suivi administratif</h2>
     <p><strong>Créé par :</strong> {% if patient.cree_par %}{{ patient.cree_par.get_username }}{% else %}Système{% endif %}</p>

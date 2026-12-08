@@ -124,3 +124,57 @@ class Patient(models.Model):
                     self.numero_dossier = ""
             raise IntegrityError("Impossible de générer un numéro de dossier unique.")
         return super().save(*args, **kwargs)
+
+
+class Visite(models.Model):
+
+    class Service(models.TextChoices):
+        CONSULTATION = "CONSULTATION", "Consultation générale"
+        CPN = "CPN", "Consultation prénatale (CPN)"
+        VACCINATION = "VACCINATION", "Vaccination"
+        SOINS = "SOINS", "Soins infirmiers"
+        URGENCE = "URGENCE", "Urgence"
+
+    class Statut(models.TextChoices):
+        EN_ATTENTE = "EN_ATTENTE", "En attente"
+        EN_COURS = "EN_COURS", "En cours"
+        TERMINEE = "TERMINEE", "Terminée"
+        ANNULEE = "ANNULEE", "Annulée"
+
+    patient = models.ForeignKey(
+        Patient,
+        on_delete=models.CASCADE,
+        related_name="visites",
+        verbose_name="Patient",
+    )
+    date_heure = models.DateTimeField(
+        default=timezone.now,
+        verbose_name="Date et heure de visite",
+    )
+    service = models.CharField(
+        max_length=30,
+        choices=Service.choices,
+        verbose_name="Service demandé",
+    )
+    statut = models.CharField(
+        max_length=20,
+        choices=Statut.choices,
+        default=Statut.EN_ATTENTE,
+        verbose_name="Statut",
+    )
+    agent_accueil = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="visites_creees",
+        verbose_name="Agent d'accueil",
+    )
+
+    class Meta:
+        ordering = ["-date_heure", "-id"]
+        verbose_name = "Visite"
+        verbose_name_plural = "Visites"
+
+    def __str__(self):
+        return f"Visite #{self.pk} - {self.patient.numero_dossier} ({self.get_service_display()})"
