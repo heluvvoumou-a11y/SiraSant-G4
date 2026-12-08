@@ -5,26 +5,88 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}SiraSanté{% endblock %}</title>
     <style>
-        body { font-family: Arial, sans-serif; margin: 20px; color: #1f2937; }
-        nav { margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid #d1d5db; }
-        nav a { margin-right: 12px; text-decoration: none; color: #1d4ed8; font-weight: 600; }
-        .messages { list-style: none; padding: 10px 14px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 6px; margin-bottom: 16px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        th, td { border: 1px solid #d1d5db; padding: 8px 10px; text-align: left; }
-        th { background: #f3f4f6; }
-        .actions { margin: 12px 0; }
-        .actions a, button { margin-right: 8px; padding: 6px 12px; }
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            color: #1f2937;
+        }
+
+        nav {
+            margin-bottom: 16px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #d1d5db;
+        }
+
+        nav a {
+            margin-right: 12px;
+            text-decoration: none;
+            color: #1d4ed8;
+            font-weight: 600;
+        }
+
+        .messages {
+            list-style: none;
+            padding: 10px 14px;
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            border-radius: 6px;
+            margin-bottom: 16px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        th, td {
+            border: 1px solid #d1d5db;
+            padding: 8px 10px;
+            text-align: left;
+        }
+
+        th {
+            background: #f3f4f6;
+        }
+
+        .actions {
+            margin: 12px 0;
+        }
+
+        .actions a, button {
+            margin-right: 8px;
+            padding: 6px 12px;
+        }
     </style>
+
     {% block extra_head %}{% endblock %}
 </head>
+
 <body>
     <header>
         <nav aria-label="Navigation principale">
+
             <a href="{% url 'patients:liste_patients' %}">Patients</a>
+
             <a href="{% url 'patients:creer_patient' %}">Nouveau dossier</a>
+
             {% if request.user.is_authenticated %}
-                <span>| Connecté : <strong>{{ request.user.get_username }}</strong></span>
+
+                {% if request.user.role == "MEDECIN_CHEF" %}
+                    <a href="{% url 'journal_consultation' %}">
+                        Journal de consultation
+                    </a>
+                {% endif %}
+
+                <span>
+                    | Connecté :
+                    <strong>{{ request.user.get_username }}</strong>
+                </span>
+
+                <a href="{% url 'logout' %}">Déconnexion</a>
+
             {% endif %}
+
         </nav>
     </header>
 
