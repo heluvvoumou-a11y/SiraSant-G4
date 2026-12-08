@@ -1,23 +1,13 @@
-﻿<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <title>Nouvelle visite - {{ patient.numero_dossier }}</title>
-</head>
-<body>
+﻿{% extends "base.html" %}
+
+{% block title %}Nouvelle visite - {{ patient.numero_dossier }} - SiraSanté{% endblock %}
+
+{% block content %}
     <h1>Nouvelle visite</h1>
     <p>
         <strong>Patient :</strong> {{ patient.nom|upper }} {{ patient.prenom }}
         ({{ patient.numero_dossier }})
     </p>
-
-    {% if messages %}
-        <ul>
-            {% for message in messages %}
-                <li>{{ message }}</li>
-            {% endfor %}
-        </ul>
-    {% endif %}
 
     <form method="post">
         {% csrf_token %}
@@ -41,8 +31,9 @@
             {{ form.date_heure.errors }}
         </div>
 
-        <button type="submit">Enregistrer la visite</button>
-        <a href="{% url 'patients:detail_patient' patient.pk %}">Annuler</a>
+        <div class="actions">
+            <button type="submit">Enregistrer la visite</button>
+            <a href="{% url 'patients:detail_patient' patient.pk %}">Annuler</a>
+        </div>
     </form>
-</body>
-</html>
+{% endblock %}

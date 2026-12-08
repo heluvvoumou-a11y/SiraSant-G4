@@ -1,25 +1,15 @@
-﻿<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <title>Dossier {{ patient.numero_dossier }} - SiraSanté</title>
-</head>
-<body>
+﻿{% extends "base.html" %}
+
+{% block title %}Dossier {{ patient.numero_dossier }} - SiraSanté{% endblock %}
+
+{% block content %}
     <h1>Dossier patient : {{ patient.numero_dossier }}</h1>
 
-    <p>
-        <a href="{% url 'patients:liste_patients' %}">← Retour à la liste des patients</a> |
-        <a href="{% url 'patients:creer_patient' %}">+ Nouveau dossier patient</a> |
+    <div class="actions">
+        <a href="{% url 'patients:liste_patients' %}">← Retour à la liste des patients</a>
+        <a href="{% url 'patients:creer_patient' %}">+ Nouveau dossier patient</a>
         <a href="{% url 'patients:creer_visite' patient.pk %}">+ Nouvelle visite</a>
-    </p>
-
-    {% if messages %}
-        <ul>
-            {% for message in messages %}
-                <li>{{ message }}</li>
-            {% endfor %}
-        </ul>
-    {% endif %}
+    </div>
 
     <h2>Identité</h2>
     <p><strong>Numéro de dossier :</strong> {{ patient.numero_dossier }}</p>
@@ -57,5 +47,4 @@
     <p><strong>Créé par :</strong> {% if patient.cree_par %}{{ patient.cree_par.get_username }}{% else %}Système{% endif %}</p>
     <p><strong>Date de création :</strong> {{ patient.date_creation }}</p>
     <p><strong>Dernière mise à jour :</strong> {{ patient.date_mise_a_jour }}</p>
-</body>
-</html>
+{% endblock %}
