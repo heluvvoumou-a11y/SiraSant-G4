@@ -29,16 +29,28 @@
     <p><strong>Personne à contacter :</strong> {{ patient.personne_contact_nom|default:"Non renseignée" }}</p>
     <p><strong>Téléphone contact :</strong> {{ patient.personne_contact_telephone|default:"Non renseigné" }}</p>
 
-    <h2>Visites</h2>
+    <h2>Historique des visites ({{ visites|length }})</h2>
     {% if visites %}
-        <ul>
-            {% for visite in visites %}
-                <li>
-                    {{ visite.date_heure }} — {{ visite.get_service_display }} ({{ visite.get_statut_display }})
-                    {% if visite.agent_accueil %} — Agent : {{ visite.agent_accueil.get_username }}{% endif %}
-                </li>
-            {% endfor %}
-        </ul>
+        <table>
+            <thead>
+                <tr>
+                    <th>Date et heure</th>
+                    <th>Service</th>
+                    <th>Statut</th>
+                    <th>Agent d'accueil</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for visite in visites %}
+                    <tr>
+                        <td>{{ visite.date_heure|date:"d/m/Y H:i" }}</td>
+                        <td>{{ visite.get_service_display }}</td>
+                        <td>{{ visite.get_statut_display }}</td>
+                        <td>{% if visite.agent_accueil %}{{ visite.agent_accueil.get_username }}{% else %}Non renseigné{% endif %}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     {% else %}
         <p>Aucune visite enregistrée pour ce patient.</p>
     {% endif %}
