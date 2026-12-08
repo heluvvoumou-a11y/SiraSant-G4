@@ -3,8 +3,10 @@ from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 
+from .audit import enregistrer_action
 from .forms import CreationCompteAdminForm, ModificationRoleForm
-from .permissions import admin_requis
+from .models import JournalAction
+from .permissions import admin_requis, medecin_chef_requis
 
 User = get_user_model()
 
@@ -16,6 +18,14 @@ def creer_compte_view(request):
         form = CreationCompteAdminForm(request.POST)
         if form.is_valid():
             nouvel_utilisateur = form.save()
+
+            enregistrer_action(
+                action=JournalAction.TypeAction.CREATION_COMPTE,
+                request=request,
+                cible=nouvel_utilisateur.username,
+                details=f"Création du compte avec le rôle {nouvel_utilisateur.get_role_display()}.",
+            )
+
             messages.success(
                 request,
                 f"Compte '{nouvel_utilisateur.username}' créé avec le rôle {nouvel_utilisateur.get_role_display()}.",
@@ -23,6 +33,7 @@ def creer_compte_view(request):
             return redirect("creer_compte")
     else:
         form = CreationCompteAdminForm()
+
     return render(request, "accounts/creer_compte.html", {"form": form})
 
 
@@ -30,10 +41,21 @@ def creer_compte_view(request):
 @admin_requis
 def modifier_role_view(request, user_id):
     cible = get_object_or_404(User, pk=user_id)
+
     if request.method == "POST":
+        ancien_role = cible.get_role_display()
         form = ModificationRoleForm(request.POST, instance=cible)
+
         if form.is_valid():
             utilisateur_maj = form.save()
+
+            enregistrer_action(
+                action=JournalAction.TypeAction.MODIFICATION_ROLE,
+                request=request,
+                cible=utilisateur_maj.username,
+                details=f"Ancien rôle : {ancien_role}. Nouveau rôle : {utilisateur_maj.get_role_display()}.",
+            )
+
             messages.success(
                 request,
                 f"Rôle de '{utilisateur_maj.username}' mis à jour : {utilisateur_maj.get_role_display()}.",
@@ -41,6 +63,7 @@ def modifier_role_view(request, user_id):
             return redirect("modifier_role", user_id=utilisateur_maj.pk)
     else:
         form = ModificationRoleForm(instance=cible)
+
     return render(
         request,
         "accounts/modifier_role.html",
@@ -53,16 +76,55 @@ def connexion_view(request):
         username = request.POST.get("username", "").strip()
         password = request.POST.get("password", "")
         user = authenticate(request, username=username, password=password)
+
         if user is not None and user.is_active:
             login(request, user)
-            next_url = request.GET.get("next") or "creer_compte"
-            return redirect(next_url)
+
+            enregistrer_action(
+                action=JournalAction.TypeAction.CONNEXION,
+                request=request,
+                details="Connexion réussie.",
+            )
+
+            next_url = request.GET.get("next")
+            if next_url:
+                return redirect(next_url)
+
+            if user.is_superuser or user.role == User.Role.ADMIN:
+                return redirect("creer_compte")
+
+            if user.role == User.Role.MEDECIN_CHEF:
+                return redirect("journal_consultation")
+
+            return redirect("patients:liste_patients")
+
         messages.error(request, "Identifiants invalides ou compte inactif.")
+
     return render(request, "accounts/connexion.html")
 
 
 @login_required
 def deconnexion_view(request):
+    enregistrer_action(
+        action=JournalAction.TypeAction.DECONNEXION,
+        request=request,
+        details="Déconnexion.",
+    )
+
     logout(request)
     messages.info(request, "Vous êtes déconnecté.")
     return redirect("login")
+
+
+@login_required
+@medecin_chef_requis
+def journal_consultation_view(request):
+    actions = JournalAction.objects.select_related(
+        "utilisateur"
+    ).order_by("-date_action")
+
+    return render(
+        request,
+        "accounts/journal_consultation.html",
+        {"actions": actions},
+    )
