@@ -1,25 +1,15 @@
-﻿<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <title>Dossier {{ patient.numero_dossier }} - SiraSanté</title>
-</head>
-<body>
+﻿{% extends "base.html" %}
+
+{% block title %}Dossier {{ patient.numero_dossier }} - SiraSanté{% endblock %}
+
+{% block content %}
     <h1>Dossier patient : {{ patient.numero_dossier }}</h1>
 
-    <p>
-        <a href="{% url 'patients:liste_patients' %}">← Retour à la liste des patients</a> |
-        <a href="{% url 'patients:creer_patient' %}">+ Nouveau dossier patient</a> |
+    <div class="actions">
+        <a href="{% url 'patients:liste_patients' %}">← Retour à la liste des patients</a>
+        <a href="{% url 'patients:creer_patient' %}">+ Nouveau dossier patient</a>
         <a href="{% url 'patients:creer_visite' patient.pk %}">+ Nouvelle visite</a>
-    </p>
-
-    {% if messages %}
-        <ul>
-            {% for message in messages %}
-                <li>{{ message }}</li>
-            {% endfor %}
-        </ul>
-    {% endif %}
+    </div>
 
     <h2>Identité</h2>
     <p><strong>Numéro de dossier :</strong> {{ patient.numero_dossier }}</p>
@@ -39,16 +29,28 @@
     <p><strong>Personne à contacter :</strong> {{ patient.personne_contact_nom|default:"Non renseignée" }}</p>
     <p><strong>Téléphone contact :</strong> {{ patient.personne_contact_telephone|default:"Non renseigné" }}</p>
 
-    <h2>Visites</h2>
+    <h2>Historique des visites ({{ visites|length }})</h2>
     {% if visites %}
-        <ul>
-            {% for visite in visites %}
-                <li>
-                    {{ visite.date_heure }} — {{ visite.get_service_display }} ({{ visite.get_statut_display }})
-                    {% if visite.agent_accueil %} — Agent : {{ visite.agent_accueil.get_username }}{% endif %}
-                </li>
-            {% endfor %}
-        </ul>
+        <table>
+            <thead>
+                <tr>
+                    <th>Date et heure</th>
+                    <th>Service</th>
+                    <th>Statut</th>
+                    <th>Agent d'accueil</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for visite in visites %}
+                    <tr>
+                        <td>{{ visite.date_heure|date:"d/m/Y H:i" }}</td>
+                        <td>{{ visite.get_service_display }}</td>
+                        <td>{{ visite.get_statut_display }}</td>
+                        <td>{% if visite.agent_accueil %}{{ visite.agent_accueil.get_username }}{% else %}Non renseigné{% endif %}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     {% else %}
         <p>Aucune visite enregistrée pour ce patient.</p>
     {% endif %}
@@ -57,5 +59,4 @@
     <p><strong>Créé par :</strong> {% if patient.cree_par %}{{ patient.cree_par.get_username }}{% else %}Système{% endif %}</p>
     <p><strong>Date de création :</strong> {{ patient.date_creation }}</p>
     <p><strong>Dernière mise à jour :</strong> {{ patient.date_mise_a_jour }}</p>
-</body>
-</html>
+{% endblock %}
