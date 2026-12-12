@@ -6,12 +6,6 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
-
-from .forms import PatientCreationForm, RendezVousCPNForm,SuiviRendezVousCPNForm, VisiteCreationForm
-from accounts.audit import enregistrer_action
-from accounts.models import JournalAction
-from .models import Patient, RendezVousCPN, Visite
-from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from .forms import (
@@ -129,12 +123,14 @@ def detail_patient_view(request, patient_id):
         pk=patient_id,
     )
     visites = patient.visites.select_related("agent_accueil").order_by("-date_heure", "-id")
+    consultations = patient.consultations.select_related("medecin", "visite").order_by("-date_consultation", "-id")
     return render(
         request,
         "patients/detail_patient.html",
         {
             "patient": patient,
             "visites": visites,
+            "consultations": consultations,
         },
     )
 
@@ -166,8 +162,6 @@ def creer_visite_view(request, patient_id):
             "form": form,
         },
     )
-
-
 
 
 @login_required
@@ -254,13 +248,23 @@ def suivi_cpn_view(request, patient_id, cpn_id):
             "form": form,
         },
     )
+
+
 @login_required
 @_verifier_droit_patient
 def creer_consultation_view(request, patient_id):
     patient = get_object_or_404(Patient, pk=patient_id)
+    visite_id = request.GET.get("visite")
+    initial_data = {}
+    if visite_id and visite_id.isdigit():
+        visite_preselect = patient.visites.filter(pk=int(visite_id)).first()
+        if visite_preselect:
+            initial_data["visite"] = visite_preselect.pk
+            if visite_preselect.service == Visite.Service.URGENCE:
+                initial_data["exception_urgence"] = True
 
     if request.method == "POST":
-        form = ConsultationForm(request.POST)
+        form = ConsultationForm(request.POST, patient=patient)
         if form.is_valid():
             consultation = form.save(commit=False)
             consultation.patient = patient
@@ -269,12 +273,19 @@ def creer_consultation_view(request, patient_id):
                 consultation.date_validation = timezone.now()
             consultation.save()
 
+            if consultation.visite and consultation.visite.statut == Visite.Statut.EN_ATTENTE:
+                consultation.visite.statut = Visite.Statut.EN_COURS
+                consultation.visite.save(update_fields=["statut"])
+
             enregistrer_action(
                 action=JournalAction.TypeAction.AUTRE,
                 utilisateur=request.user,
                 request=request,
                 cible=patient.numero_dossier,
-                details=f"Création consultation #{consultation.pk} ({consultation.get_statut_display()}).",
+                details=(
+                    f"Création consultation #{consultation.pk} "
+                    f"(visite #{consultation.visite_id or 'aucune'}, {consultation.get_statut_display()})."
+                ),
             )
             messages.success(
                 request,
@@ -282,7 +293,7 @@ def creer_consultation_view(request, patient_id):
             )
             return redirect("patients:detail_patient", patient_id=patient.pk)
     else:
-        form = ConsultationForm()
+        form = ConsultationForm(patient=patient, initial=initial_data)
 
     return render(
         request,
@@ -323,7 +334,7 @@ def creer_avenant_consultation_view(request, patient_id, consultation_id):
             avenant.save()
 
             enregistrer_action(
-                action=JournalAction.TypeAction.MODIFICATION_DOSSIER,
+                action=JournalAction.TypeAction.AUTRE,
                 utilisateur=request.user,
                 request=request,
                 cible=patient.numero_dossier,

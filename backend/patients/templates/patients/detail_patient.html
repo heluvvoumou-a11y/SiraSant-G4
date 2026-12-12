@@ -1,4 +1,4 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 
 {% block title %}Dossier {{ patient.numero_dossier }} - SiraSanté{% endblock %}
 
@@ -9,6 +9,7 @@
         <a href="{% url 'patients:liste_patients' %}">← Retour à la liste des patients</a>
         <a href="{% url 'patients:creer_patient' %}">+ Nouveau dossier patient</a>
         <a href="{% url 'patients:creer_visite' patient.pk %}">+ Nouvelle visite</a>
+        <a href="{% url 'patients:creer_consultation' patient.pk %}">+ Nouvelle consultation</a>
     </div>
 
     <h2>Identité</h2>
@@ -37,7 +38,9 @@
                     <th>Date et heure</th>
                     <th>Service</th>
                     <th>Statut</th>
+                    <th>Paiement</th>
                     <th>Agent d'accueil</th>
+                    <th>Action</th>
                 </tr>
             </thead>
             <tbody>
@@ -46,13 +49,49 @@
                         <td>{{ visite.date_heure|date:"d/m/Y H:i" }}</td>
                         <td>{{ visite.get_service_display }}</td>
                         <td>{{ visite.get_statut_display }}</td>
+                        <td>{% if visite.est_payee %}Payée{% elif visite.service == "URGENCE" %}Urgence (dispensée){% else %}Non payée{% endif %}</td>
                         <td>{% if visite.agent_accueil %}{{ visite.agent_accueil.get_username }}{% else %}Non renseigné{% endif %}</td>
+                        <td><a href="{% url 'patients:creer_consultation' patient.pk %}?visite={{ visite.pk }}">Consulter</a></td>
                     </tr>
                 {% endfor %}
             </tbody>
         </table>
     {% else %}
         <p>Aucune visite enregistrée pour ce patient.</p>
+    {% endif %}
+
+    <h2>Consultations ({{ consultations|length }})</h2>
+    {% if consultations %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Visite</th>
+                    <th>Motif</th>
+                    <th>Constantes (Poids / Temp. / Tension)</th>
+                    <th>Statut</th>
+                    <th>Soignant</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for consultation in consultations %}
+                    <tr>
+                        <td>{{ consultation.date_consultation|date:"d/m/Y H:i" }}</td>
+                        <td>{% if consultation.visite %}Visite #{{ consultation.visite.pk }} ({{ consultation.visite.get_service_display }}){% else %}Urgence sans visite{% endif %}</td>
+                        <td>{{ consultation.motif }}</td>
+                        <td>
+                            Poids : {{ consultation.poids|default:"-" }} kg |
+                            Temp. : {{ consultation.temperature|default:"-" }} °C |
+                            Tension : {{ consultation.tension|default:"-" }}
+                        </td>
+                        <td>{{ consultation.get_statut_display }}</td>
+                        <td>{% if consultation.medecin %}{{ consultation.medecin.get_username }}{% else %}Non renseigné{% endif %}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p>Aucune consultation enregistrée pour ce patient.</p>
     {% endif %}
 
     <h2>Suivi administratif</h2>
