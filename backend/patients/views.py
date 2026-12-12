@@ -7,10 +7,10 @@ from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .forms import PatientCreationForm, VisiteCreationForm
+from .forms import PatientCreationForm, RendezVousCPNForm, VisiteCreationForm
 from accounts.audit import enregistrer_action
 from accounts.models import JournalAction
-from .models import Patient, Visite
+from .models import Patient, RendezVousCPN, Visite
 
 User = get_user_model()
 
@@ -144,5 +144,53 @@ def creer_visite_view(request, patient_id):
         {
             "patient": patient,
             "form": form,
+        },
+    )
+
+
+
+
+@login_required
+@_verifier_droit_patient
+def programmer_cpn_view(request, patient_id):
+    patient = get_object_or_404(Patient, pk=patient_id)
+    prochaine_cpn_num = (patient.rendez_vous_cpn.count() or 0) + 1
+
+    if request.method == "POST":
+        form = RendezVousCPNForm(request.POST)
+        if form.is_valid():
+            cpn = form.save(commit=False)
+            cpn.patient = patient
+            cpn.cree_par = request.user
+            if not cpn.prochaine_date_proposee and cpn.date_prevue:
+                cpn.prochaine_date_proposee = RendezVousCPN.proposer_prochaine_date(cpn.date_prevue)
+            cpn.save()
+
+            enregistrer_action(
+                action=JournalAction.TypeAction.AUTRE,
+                utilisateur=request.user,
+                request=request,
+                cible=patient.numero_dossier,
+                details=(
+                    f"Programmation CPN #{cpn.numero_cpn} prévue le {cpn.date_prevue} "
+                    f"(prochaine CPN proposée le {cpn.prochaine_date_proposee})."
+                ),
+            )
+            messages.success(
+                request,
+                f"CPN #{cpn.numero_cpn} enregistrée pour {patient.numero_dossier}. "
+                f"Prochain rendez-vous CPN proposé : {cpn.prochaine_date_proposee}.",
+            )
+            return redirect("patients:detail_patient", patient_id=patient.pk)
+    else:
+        form = RendezVousCPNForm(initial={"numero_cpn": prochaine_cpn_num})
+
+    return render(
+        request,
+        "patients/programmer_cpn.html",
+        {
+            "patient": patient,
+            "form": form,
+            "prochaine_cpn_num": prochaine_cpn_num,
         },
     )

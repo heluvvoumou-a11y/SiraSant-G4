@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}Programmer une CPN - {{ patient.numero_dossier }}{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+  <h2>Programmer une CPN — {{ patient.nom|upper }} {{ patient.prenom }} ({{ patient.numero_dossier }})</h2>
+  <p class="text-muted">La prochaine date CPN est proposée automatiquement (+28 jours) si tu la laisses vide.</p>
+
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="btn btn-primary">Enregistrer la CPN</button>
+    <a href="{% url 'patients:detail_patient' patient.pk %}" class="btn btn-secondary">Annuler</a>
+  </form>
+</div>
+{% endblock %}

@@ -87,3 +87,29 @@ class VisiteCreationForm(forms.ModelForm):
         if not service:
             raise forms.ValidationError("Veuillez sélectionner un service.")
         return service
+
+
+
+from django import forms
+from .models import RendezVousCPN
+
+
+class RendezVousCPNForm(forms.ModelForm):
+    class Meta:
+        model = RendezVousCPN
+        fields = [
+            "numero_cpn",
+            "date_prevue",
+            "prochaine_date_proposee",
+            "statut",
+            "observations",
+        ]
+        widgets = {
+            "date_prevue": forms.DateInput(attrs={"type": "date"}),
+            "prochaine_date_proposee": forms.DateInput(attrs={"type": "date"}),
+            "observations": forms.Textarea(attrs={"rows": 3}),
+        }
+
+
+
+    
