@@ -24,7 +24,7 @@
     <tbody>
         {% for action in actions %}
         <tr>
-            <td>{{ action.date_action|date:"d/m/Y H:i" }}</td>
+            <td>{{ action.date_action|date:"d/m/Y H:i:s" }}</td>
             <td>
                 {% if action.utilisateur %}
                     {{ action.utilisateur.username }}

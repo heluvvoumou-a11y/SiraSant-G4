@@ -71,20 +71,11 @@
             <a href="{% url 'patients:creer_patient' %}">Nouveau dossier</a>
 
             {% if request.user.is_authenticated %}
-
                 {% if request.user.role == "MEDECIN_CHEF" %}
-                    <a href="{% url 'journal_consultation' %}">
-                        Journal de consultation
-                    </a>
+                    <a href="{% url 'journal_consultation' %}">Journal des actions</a>
                 {% endif %}
 
-                <span>
-                    | Connecté :
-                    <strong>{{ request.user.get_username }}</strong>
-                </span>
-
-                <a href="{% url 'logout' %}">Déconnexion</a>
-
+                <span>| Connecté : <strong>{{ request.user.get_username }}</strong></span>
             {% endif %}
 
         </nav>

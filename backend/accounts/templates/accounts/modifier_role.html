@@ -1,0 +1,16 @@
+﻿{% extends "base.html" %}
+
+{% block title %}Modifier un rôle - SiraSanté{% endblock %}
+
+{% block content %}
+<h1>Modifier le rôle d'un utilisateur</h1>
+
+<p>Utilisateur : <strong>{{ cible.username }}</strong></p>
+
+<form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+
+    <button type="submit">Enregistrer les modifications</button>
+</form>
+{% endblock %}

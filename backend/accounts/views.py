@@ -1,7 +1,8 @@
-from django.contrib import messages
+﻿from django.contrib import messages
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from .audit import enregistrer_action
 from .forms import CreationCompteAdminForm, ModificationRoleForm
@@ -21,6 +22,7 @@ def creer_compte_view(request):
 
             enregistrer_action(
                 action=JournalAction.TypeAction.CREATION_COMPTE,
+                utilisateur=request.user,
                 request=request,
                 cible=nouvel_utilisateur.username,
                 details=f"Création du compte avec le rôle {nouvel_utilisateur.get_role_display()}.",
@@ -28,7 +30,8 @@ def creer_compte_view(request):
 
             messages.success(
                 request,
-                f"Compte '{nouvel_utilisateur.username}' créé avec le rôle {nouvel_utilisateur.get_role_display()}.",
+                f"Compte '{nouvel_utilisateur.username}' créé avec le rôle "
+                f"{nouvel_utilisateur.get_role_display()}.",
             )
             return redirect("creer_compte")
     else:
@@ -51,14 +54,19 @@ def modifier_role_view(request, user_id):
 
             enregistrer_action(
                 action=JournalAction.TypeAction.MODIFICATION_ROLE,
+                utilisateur=request.user,
                 request=request,
                 cible=utilisateur_maj.username,
-                details=f"Ancien rôle : {ancien_role}. Nouveau rôle : {utilisateur_maj.get_role_display()}.",
+                details=(
+                    f"Ancien rôle : {ancien_role}. "
+                    f"Nouveau rôle : {utilisateur_maj.get_role_display()}."
+                ),
             )
 
             messages.success(
                 request,
-                f"Rôle de '{utilisateur_maj.username}' mis à jour : {utilisateur_maj.get_role_display()}.",
+                f"Rôle de '{utilisateur_maj.username}' mis à jour : "
+                f"{utilisateur_maj.get_role_display()}.",
             )
             return redirect("modifier_role", user_id=utilisateur_maj.pk)
     else:
@@ -72,9 +80,15 @@ def modifier_role_view(request, user_id):
 
 
 def connexion_view(request):
+    if request.user.is_authenticated:
+        if request.user.role == User.Role.ADMIN:
+            return redirect("creer_compte")
+        return redirect("patients:liste_patients")
+
     if request.method == "POST":
         username = request.POST.get("username", "").strip()
         password = request.POST.get("password", "")
+
         user = authenticate(request, username=username, password=password)
 
         if user is not None and user.is_active:
@@ -82,19 +96,23 @@ def connexion_view(request):
 
             enregistrer_action(
                 action=JournalAction.TypeAction.CONNEXION,
+                utilisateur=user,
                 request=request,
+                cible=user.username,
                 details="Connexion réussie.",
             )
 
             next_url = request.GET.get("next")
-            if next_url:
+
+            if next_url and url_has_allowed_host_and_scheme(
+                next_url,
+                allowed_hosts={request.get_host()},
+                require_https=request.is_secure(),
+            ):
                 return redirect(next_url)
 
-            if user.is_superuser or user.role == User.Role.ADMIN:
+            if user.role == User.Role.ADMIN:
                 return redirect("creer_compte")
-
-            if user.role == User.Role.MEDECIN_CHEF:
-                return redirect("journal_consultation")
 
             return redirect("patients:liste_patients")
 
