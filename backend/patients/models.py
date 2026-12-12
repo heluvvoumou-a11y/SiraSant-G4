@@ -2,9 +2,11 @@ import re
 from django.conf import settings
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
+from datetime import timedelta
 
 
 DOSSIER_REGEX = re.compile(r"^BKD-\d{4}-\d{5,}$")
+
 
 
 class SequenceDossier(models.Model):
@@ -126,6 +128,11 @@ class Patient(models.Model):
         return super().save(*args, **kwargs)
 
 
+
+
+
+
+
 class Visite(models.Model):
 
     class Service(models.TextChoices):
@@ -178,3 +185,82 @@ class Visite(models.Model):
 
     def __str__(self):
         return f"Visite #{self.pk} - {self.patient.numero_dossier} ({self.get_service_display()})"
+
+
+class RendezVousCPN(models.Model):
+
+    class Statut(models.TextChoices):
+        PLANIFIE = "PLANIFIE", "Planifié"
+        HONORE = "HONORE", "Honoré"
+        REPORTE = "REPORTE", "Reporté"
+        MANQUE = "MANQUE", "Non honoré"
+
+    patient = models.ForeignKey(
+        Patient,
+        on_delete=models.CASCADE,
+        related_name="rendez_vous_cpn",
+        verbose_name="Patiente",
+    )
+    visite_origine = models.ForeignKey(
+        Visite,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="cpn_programmes",
+        verbose_name="Visite d'origine",
+    )
+    numero_cpn = models.PositiveSmallIntegerField(
+        default=1,
+        verbose_name="Numéro de CPN",
+    )
+    date_prevue = models.DateField(
+        verbose_name="Date prévue de la CPN",
+    )
+    prochaine_date_proposee = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name="Prochaine date CPN proposée",
+    )
+    statut = models.CharField(
+        max_length=20,
+        choices=Statut.choices,
+        default=Statut.PLANIFIE,
+        verbose_name="Statut du rendez-vous",
+    )
+    observations = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="Observations",
+    )
+    cree_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="cpn_programmes",
+        verbose_name="Programmé par",
+    )
+    date_creation = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name="Date de création",
+    )
+
+    class Meta:
+        ordering = ["-date_prevue", "-id"]
+        verbose_name = "Rendez-vous CPN"
+        verbose_name_plural = "Rendez-vous CPN"
+
+    def __str__(self):
+        return f"CPN {self.numero_cpn} - {self.patient.numero_dossier} ({self.date_prevue})"
+
+    @staticmethod
+    def proposer_prochaine_date(date_reference, delai_jours=28):
+        if not date_reference:
+            return None
+        return date_reference + timedelta(days=delai_jours)
+
+    def save(self, *args, **kwargs):
+        if self.date_prevue and not self.prochaine_date_proposee:
+            self.prochaine_date_proposee = self.proposer_prochaine_date(self.date_prevue)
+        return super().save(*args, **kwargs)
+   
