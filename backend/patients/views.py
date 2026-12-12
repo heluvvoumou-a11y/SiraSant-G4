@@ -11,6 +11,26 @@ from .forms import PatientCreationForm, RendezVousCPNForm,SuiviRendezVousCPNForm
 from accounts.audit import enregistrer_action
 from accounts.models import JournalAction
 from .models import Patient, RendezVousCPN, Visite
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+
+from .forms import (
+    AvenantConsultationForm,
+    ConsultationForm,
+    PatientCreationForm,
+    RendezVousCPNForm,
+    SuiviRendezVousCPNForm,
+    VisiteCreationForm,
+)
+from accounts.audit import enregistrer_action
+from accounts.models import JournalAction
+from .models import (
+    AvenantConsultation,
+    Consultation,
+    Patient,
+    RendezVousCPN,
+    Visite,
+)
 
 User = get_user_model()
 
@@ -231,6 +251,107 @@ def suivi_cpn_view(request, patient_id, cpn_id):
         {
             "patient": patient,
             "cpn": cpn,
+            "form": form,
+        },
+    )
+@login_required
+@_verifier_droit_patient
+def creer_consultation_view(request, patient_id):
+    patient = get_object_or_404(Patient, pk=patient_id)
+
+    if request.method == "POST":
+        form = ConsultationForm(request.POST)
+        if form.is_valid():
+            consultation = form.save(commit=False)
+            consultation.patient = patient
+            consultation.medecin = request.user
+            if consultation.statut == Consultation.Statut.VALIDEE:
+                consultation.date_validation = timezone.now()
+            consultation.save()
+
+            enregistrer_action(
+                action=JournalAction.TypeAction.AUTRE,
+                utilisateur=request.user,
+                request=request,
+                cible=patient.numero_dossier,
+                details=f"Création consultation #{consultation.pk} ({consultation.get_statut_display()}).",
+            )
+            messages.success(
+                request,
+                f"Consultation #{consultation.pk} enregistrée ({consultation.get_statut_display()}).",
+            )
+            return redirect("patients:detail_patient", patient_id=patient.pk)
+    else:
+        form = ConsultationForm()
+
+    return render(
+        request,
+        "creer_consultation.html",
+        {
+            "patient": patient,
+            "form": form,
+        },
+    )
+
+
+@login_required
+def creer_avenant_consultation_view(request, patient_id, consultation_id):
+    if not (
+        getattr(request.user, "is_superuser", False)
+        or getattr(request.user, "role", None) == User.Role.MEDECIN_CHEF
+    ):
+        msg = "Accès refusé : seul le médecin-chef peut créer un avenant sur une consultation validée."
+        messages.error(request, msg)
+        raise PermissionDenied(msg)
+
+    patient = get_object_or_404(Patient, pk=patient_id)
+    consultation = get_object_or_404(Consultation, pk=consultation_id, patient=patient)
+
+    if consultation.statut != Consultation.Statut.VALIDEE:
+        messages.error(
+            request,
+            "Un avenant ne peut être ajouté que sur une consultation déjà validée.",
+        )
+        return redirect("patients:detail_patient", patient_id=patient.pk)
+
+    if request.method == "POST":
+        form = AvenantConsultationForm(request.POST)
+        if form.is_valid():
+            avenant = form.save(commit=False)
+            avenant.consultation_originale = consultation
+            avenant.auteur = request.user
+            avenant.save()
+
+            enregistrer_action(
+                action=JournalAction.TypeAction.MODIFICATION_DOSSIER,
+                utilisateur=request.user,
+                request=request,
+                cible=patient.numero_dossier,
+                details=(
+                    f"Ajout avenant #{avenant.pk} sur consultation validée #{consultation.pk} "
+                    f"(version originale conservée). Motif : {avenant.motif_correction}."
+                ),
+            )
+            messages.success(
+                request,
+                f"Avenant #{avenant.pk} enregistré sur la consultation #{consultation.pk}. La version originale est conservée.",
+            )
+            return redirect("patients:detail_patient", patient_id=patient.pk)
+    else:
+        form = AvenantConsultationForm(
+            initial={
+                "diagnostic_corrige": consultation.diagnostic,
+                "traitement_corrige": consultation.traitement,
+            }
+        )
+
+    return render(
+        request,
+        "creer_avenant_consultation.html",
+        {
+            "patient": patient,
+            "consultation": consultation,
+            "avenants": consultation.avenants.select_related("auteur").all(),
             "form": form,
         },
     )

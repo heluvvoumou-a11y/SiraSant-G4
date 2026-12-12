@@ -1,7 +1,7 @@
 from django import forms
 from django.utils import timezone
 from .models import Patient, Visite
-
+from .models import AvenantConsultation, Consultation, RendezVousCPN
 
 class PatientCreationForm(forms.ModelForm):
 
@@ -123,4 +123,31 @@ class SuiviRendezVousCPNForm(forms.ModelForm):
             "observations": forms.Textarea(attrs={"rows": 3}),
         }
 
-    
+
+class ConsultationForm(forms.ModelForm):
+    class Meta:
+        model = Consultation
+        fields = [
+            "motif",
+            "diagnostic",
+            "traitement",
+            "statut",
+        ]
+        widgets = {
+            "diagnostic": forms.Textarea(attrs={"rows": 3}),
+            "traitement": forms.Textarea(attrs={"rows": 3}),
+        }
+
+
+class AvenantConsultationForm(forms.ModelForm):
+    class Meta:
+        model = AvenantConsultation
+        fields = [
+            "motif_correction",
+            "diagnostic_corrige",
+            "traitement_corrige",
+        ]
+        widgets = {
+            "diagnostic_corrige": forms.Textarea(attrs={"rows": 3}),
+            "traitement_corrige": forms.Textarea(attrs={"rows": 3}),
+        }    
