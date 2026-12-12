@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block title %}Suivi CPN #{{ cpn.numero_cpn }} - {{ patient.numero_dossier }}{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+  <h2>Suivi CPN #{{ cpn.numero_cpn }} — {{ patient.nom|upper }} {{ patient.prenom }} ({{ patient.numero_dossier }})</h2>
+  <p><strong>Date prévue :</strong> {{ cpn.date_prevue }}</p>
+  <p><strong>Statut calculé :</strong> {{ cpn.statut_suivi_libelle }}</p>
+
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="btn btn-primary">Enregistrer le suivi</button>
+    <a href="{% url 'patients:detail_patient' patient.pk %}" class="btn btn-secondary">Retour</a>
+  </form>
+</div>
+{% endblock %}
