@@ -1,11 +1,13 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 
-{% block title %}Journal des actions - SiraSanté{% endblock %}
+{% block title %}Journal de consultation - SiraSanté{% endblock %}
 
 {% block content %}
-<h1>Journal des actions sensibles</h1>
+<h1>Journal de consultation</h1>
 
-<p>Cette page est réservée au médecin-chef.</p>
+<p>
+    Consultez l'historique des actions enregistrées dans le système SiraSanté.
+</p>
 
 {% if actions %}
 <table>
@@ -27,7 +29,7 @@
                 {% if action.utilisateur %}
                     {{ action.utilisateur.username }}
                 {% else %}
-                    Utilisateur supprimé
+                    Système / Inconnu
                 {% endif %}
             </td>
             <td>{{ action.get_action_display }}</td>
@@ -39,6 +41,7 @@
     </tbody>
 </table>
 {% else %}
-<p>Aucune action enregistrée pour le moment.</p>
+<p>Aucune action n'a encore été enregistrée dans le journal.</p>
 {% endif %}
+
 {% endblock %}

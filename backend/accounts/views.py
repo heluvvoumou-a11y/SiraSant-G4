@@ -123,13 +123,9 @@ def connexion_view(request):
 
 @login_required
 def deconnexion_view(request):
-    utilisateur = request.user
-
     enregistrer_action(
         action=JournalAction.TypeAction.DECONNEXION,
-        utilisateur=utilisateur,
         request=request,
-        cible=utilisateur.username,
         details="Déconnexion.",
     )
 
@@ -138,11 +134,12 @@ def deconnexion_view(request):
     return redirect("login")
 
 
-
 @login_required
 @medecin_chef_requis
 def journal_consultation_view(request):
-    actions = JournalAction.objects.select_related("utilisateur").all()
+    actions = JournalAction.objects.select_related(
+        "utilisateur"
+    ).order_by("-date_action")
 
     return render(
         request,

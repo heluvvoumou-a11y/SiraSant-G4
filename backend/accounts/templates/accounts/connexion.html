@@ -1,22 +1,39 @@
 ﻿{% extends "base.html" %}
+{% extends "base.html" %}
 
 {% block title %}Connexion - SiraSanté{% endblock %}
 
 {% block content %}
 <h1>Connexion à SiraSanté</h1>
 
+<p>Connectez-vous avec votre compte pour accéder à votre espace.</p>
+
 <form method="post">
     {% csrf_token %}
 
-    <p>
-        <label for="username">Nom d'utilisateur :</label><br>
-        <input type="text" id="username" name="username" required>
-    </p>
+    <div>
+        <label for="username">Nom d'utilisateur</label><br>
+        <input
+            type="text"
+            id="username"
+            name="username"
+            required
+        >
+    </div>
 
-    <p>
-        <label for="password">Mot de passe :</label><br>
-        <input type="password" id="password" name="password" required>
-    </p>
+    <br>
+
+    <div>
+        <label for="password">Mot de passe</label><br>
+        <input
+            type="password"
+            id="password"
+            name="password"
+            required
+        >
+    </div>
+
+    <br>
 
     <button type="submit">Se connecter</button>
 </form>

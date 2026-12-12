@@ -5,4 +5,5 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("", include("accounts.urls")),
     path("patients/", include("patients.urls", namespace="patients")),
+    path("accounts/", include("accounts.urls")),
 ]
