@@ -22,7 +22,12 @@
         <nav aria-label="Navigation principale">
             <a href="{% url 'patients:liste_patients' %}">Patients</a>
             <a href="{% url 'patients:creer_patient' %}">Nouveau dossier</a>
+
             {% if request.user.is_authenticated %}
+                {% if request.user.role == "MEDECIN_CHEF" %}
+                    <a href="{% url 'journal_consultation' %}">Journal des actions</a>
+                {% endif %}
+
                 <span>| Connecté : <strong>{{ request.user.get_username }}</strong></span>
             {% endif %}
         </nav>

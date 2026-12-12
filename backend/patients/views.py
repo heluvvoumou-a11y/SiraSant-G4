@@ -8,6 +8,8 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .forms import PatientCreationForm, VisiteCreationForm
+from accounts.audit import enregistrer_action
+from accounts.models import JournalAction
 from .models import Patient, Visite
 
 User = get_user_model()
@@ -80,6 +82,14 @@ def creer_patient_view(request):
             patient = form.save(commit=False)
             patient.cree_par = request.user
             patient.save()
+
+            enregistrer_action(
+                action=JournalAction.TypeAction.AUTRE,
+                utilisateur=request.user,
+                request=request,
+                cible=patient.numero_dossier,
+                details=f"Création d'un dossier patient : {patient.nom} {patient.prenom}.",
+            )
             messages.success(
                 request,
                 f"Dossier patient créé avec succès : {patient.numero_dossier} ({patient.nom.upper()} {patient.prenom}).",

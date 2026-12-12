@@ -1,0 +1,44 @@
+﻿{% extends "base.html" %}
+
+{% block title %}Journal des actions - SiraSanté{% endblock %}
+
+{% block content %}
+<h1>Journal des actions sensibles</h1>
+
+<p>Cette page est réservée au médecin-chef.</p>
+
+{% if actions %}
+<table>
+    <thead>
+        <tr>
+            <th>Date et heure</th>
+            <th>Utilisateur</th>
+            <th>Action</th>
+            <th>Cible</th>
+            <th>Détails</th>
+            <th>Adresse IP</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for action in actions %}
+        <tr>
+            <td>{{ action.date_action|date:"d/m/Y H:i:s" }}</td>
+            <td>
+                {% if action.utilisateur %}
+                    {{ action.utilisateur.username }}
+                {% else %}
+                    Utilisateur supprimé
+                {% endif %}
+            </td>
+            <td>{{ action.get_action_display }}</td>
+            <td>{{ action.cible|default:"—" }}</td>
+            <td>{{ action.details|default:"—" }}</td>
+            <td>{{ action.adresse_ip|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>Aucune action enregistrée pour le moment.</p>
+{% endif %}
+{% endblock %}
