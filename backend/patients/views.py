@@ -1,4 +1,5 @@
 from functools import wraps
+
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
@@ -76,10 +77,44 @@ def liste_patients_view(request):
 @login_required
 @_verifier_droit_patient
 def creer_patient_view(request):
+    doublons = []
+
     if request.method == "POST":
         form = PatientCreationForm(request.POST)
+
         if form.is_valid():
             patient = form.save(commit=False)
+
+            nom = patient.nom.strip()
+            telephone = (patient.telephone or "").strip()
+            date_naissance = patient.date_naissance
+
+            confirmer_autre_personne = (
+                request.POST.get("confirmer_autre_personne") == "1"
+            )
+
+            # Vérification uniquement si les trois informations sont disponibles.
+            if date_naissance and telephone and not confirmer_autre_personne:
+                doublons = list(
+                    Patient.objects.filter(
+                        nom__iexact=nom,
+                        date_naissance=date_naissance,
+                        telephone__iexact=telephone,
+                    ).order_by("-date_creation")
+                )
+
+            # Si une correspondance existe, on affiche les dossiers possibles.
+            # Aucun patient n'est enregistré à cette étape.
+            if doublons:
+                return render(
+                    request,
+                    "patients/creer_patient.html",
+                    {
+                        "form": form,
+                        "doublons": doublons,
+                    },
+                )
+
             patient.cree_par = request.user
             patient.save()
 
@@ -88,17 +123,34 @@ def creer_patient_view(request):
                 utilisateur=request.user,
                 request=request,
                 cible=patient.numero_dossier,
-                details=f"Création d'un dossier patient : {patient.nom} {patient.prenom}.",
+                details=(
+                    f"Création d'un dossier patient : "
+                    f"{patient.nom} {patient.prenom}."
+                ),
             )
+
             messages.success(
                 request,
-                f"Dossier patient créé avec succès : {patient.numero_dossier} ({patient.nom.upper()} {patient.prenom}).",
+                f"Dossier patient créé avec succès : "
+                f"{patient.numero_dossier} "
+                f"({patient.nom.upper()} {patient.prenom}).",
             )
-            return redirect("patients:detail_patient", patient_id=patient.pk)
+
+            return redirect(
+                "patients:detail_patient",
+                patient_id=patient.pk,
+            )
     else:
         form = PatientCreationForm()
 
-    return render(request, "patients/creer_patient.html", {"form": form})
+    return render(
+        request,
+        "patients/creer_patient.html",
+        {
+            "form": form,
+            "doublons": doublons,
+        },
+    )
 
 
 @login_required
@@ -108,7 +160,11 @@ def detail_patient_view(request, patient_id):
         Patient.objects.select_related("cree_par"),
         pk=patient_id,
     )
-    visites = patient.visites.select_related("agent_accueil").order_by("-date_heure", "-id")
+
+    visites = patient.visites.select_related(
+        "agent_accueil"
+    ).order_by("-date_heure", "-id")
+
     return render(
         request,
         "patients/detail_patient.html",
@@ -123,18 +179,26 @@ def detail_patient_view(request, patient_id):
 @_verifier_droit_patient
 def creer_visite_view(request, patient_id):
     patient = get_object_or_404(Patient, pk=patient_id)
+
     if request.method == "POST":
         form = VisiteCreationForm(request.POST)
+
         if form.is_valid():
             visite = form.save(commit=False)
             visite.patient = patient
             visite.agent_accueil = request.user
             visite.save()
+
             messages.success(
                 request,
-                f"Visite ({visite.get_service_display()}) enregistrée pour {patient.numero_dossier}.",
+                f"Visite ({visite.get_service_display()}) "
+                f"enregistrée pour {patient.numero_dossier}.",
             )
-            return redirect("patients:detail_patient", patient_id=patient.pk)
+
+            return redirect(
+                "patients:detail_patient",
+                patient_id=patient.pk,
+            )
     else:
         form = VisiteCreationForm()
 

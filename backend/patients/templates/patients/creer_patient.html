@@ -7,7 +7,11 @@
 <body>
     <h1>Créer un dossier patient</h1>
 
-    <p><a href="{% url 'patients:liste_patients' %}">← Retour à la liste des patients</a></p>
+    <p>
+        <a href="{% url 'patients:liste_patients' %}">
+            ← Retour à la liste des patients
+        </a>
+    </p>
 
     {% if messages %}
         <ul>
@@ -17,17 +21,70 @@
         </ul>
     {% endif %}
 
+    {% if doublons %}
+        <section>
+            <h2>Attention : dossier patient potentiellement existant</h2>
+
+            <p>
+                Un ou plusieurs dossiers correspondent au même nom,
+                à la même date de naissance et au même téléphone.
+                Vérifiez avant de continuer.
+            </p>
+
+            {% for doublon in doublons %}
+                <div>
+                    <p>
+                        <strong>Numéro de dossier :</strong>
+                        {{ doublon.numero_dossier }}
+                    </p>
+                    <p>
+                        <strong>Nom :</strong>
+                        {{ doublon.nom }} {{ doublon.prenom }}
+                    </p>
+                    <p>
+                        <a href="{% url 'patients:detail_patient' doublon.pk %}">
+                            Ouvrir ce dossier
+                        </a>
+                    </p>
+                </div>
+            {% endfor %}
+
+            <p>
+                Si vous avez vérifié et qu'il s'agit bien d'une autre personne,
+                vous pouvez poursuivre la création.
+            </p>
+        </section>
+    {% endif %}
+
     <form method="post">
         {% csrf_token %}
+
         {{ form.non_field_errors }}
+
         {% for field in form %}
             <div>
-                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                <label for="{{ field.id_for_label }}">
+                    {{ field.label }}
+                </label>
+
                 {{ field }}
                 {{ field.errors }}
             </div>
         {% endfor %}
-        <button type="submit">Enregistrer le dossier</button>
+
+        {% if doublons %}
+            <button
+                type="submit"
+                name="confirmer_autre_personne"
+                value="1"
+            >
+                Confirmer qu'il s'agit d'une autre personne et continuer
+            </button>
+        {% else %}
+            <button type="submit">
+                Enregistrer le dossier
+            </button>
+        {% endif %}
     </form>
 </body>
 </html>

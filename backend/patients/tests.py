@@ -327,3 +327,112 @@ class HistoriqueVisitesEtBaseTemplateTest(TestCase):
         self.assertContains(response, "Consultation prénatale (CPN)")
         self.assertContains(response, "Vaccination")
         self.assertContains(response, "infirmier_histo")
+
+@override_settings(DEBUG=False)
+class DetectionDoublonsPatientViewTest(TestCase):
+
+    def setUp(self):
+        self.reception = User.objects.create_user(
+            username="reception_doublon",
+            password="Password123!",
+            role=User.Role.RECEPTIONNISTE,
+        )
+
+        self.patient_existant = Patient.objects.create(
+            nom="Diarra",
+            prenom="Aissata",
+            sexe=Patient.Sexe.FEMININ,
+            date_naissance="1998-05-12",
+            telephone="70112233",
+            age_declare=28,
+            cree_par=self.reception,
+        )
+
+        self.url = reverse("patients:creer_patient")
+        self.client.login(
+            username="reception_doublon",
+            password="Password123!",
+        )
+
+    def donnees_nouveau_patient(self):
+        return {
+            "nom": "Diarra",
+            "prenom": "Mariam",
+            "sexe": Patient.Sexe.FEMININ,
+            "date_naissance": "1998-05-12",
+            "telephone": "70112233",
+            "age_declare": 28,
+            "adresse_quartier": "Bamako",
+        }
+
+    def test_doublon_detecte_et_dossier_existant_propose(self):
+        response = self.client.post(
+            self.url,
+            data=self.donnees_nouveau_patient(),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Patient.objects.count(), 1)
+
+        self.assertContains(
+            response,
+            self.patient_existant.numero_dossier,
+        )
+
+        self.assertContains(
+            response,
+            reverse(
+                "patients:detail_patient",
+                args=[self.patient_existant.pk],
+            ),
+        )
+
+        self.assertContains(response, "Ouvrir ce dossier")
+
+    def test_agent_peut_confirmer_une_autre_personne(self):
+        donnees = self.donnees_nouveau_patient()
+        donnees["confirmer_autre_personne"] = "1"
+
+        response = self.client.post(
+            self.url,
+            data=donnees,
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Patient.objects.count(), 2)
+
+        nouveau_patient = Patient.objects.exclude(
+            pk=self.patient_existant.pk
+        ).get()
+
+        self.assertEqual(nouveau_patient.prenom, "Mariam")
+        self.assertEqual(nouveau_patient.cree_par, self.reception)
+
+    def test_absence_date_ou_telephone_ne_declenche_pas_de_doublon(self):
+        # Premier cas : téléphone absent.
+        donnees_sans_telephone = self.donnees_nouveau_patient()
+        donnees_sans_telephone["telephone"] = ""
+
+        response1 = self.client.post(
+            self.url,
+            data=donnees_sans_telephone,
+            follow=True,
+        )
+
+        self.assertEqual(response1.status_code, 200)
+        self.assertEqual(Patient.objects.count(), 2)
+
+        # Deuxième cas : date de naissance absente.
+        donnees_sans_date = self.donnees_nouveau_patient()
+        donnees_sans_date["date_naissance"] = ""
+        donnees_sans_date["age_declare"] = 28
+
+        response2 = self.client.post(
+            self.url,
+            data=donnees_sans_date,
+            follow=True,
+        )
+
+        self.assertEqual(response2.status_code, 200)
+        self.assertEqual(Patient.objects.count(), 3)
