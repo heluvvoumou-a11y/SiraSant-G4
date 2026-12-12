@@ -110,6 +110,17 @@ class RendezVousCPNForm(forms.ModelForm):
             "observations": forms.Textarea(attrs={"rows": 3}),
         }
 
-
+class SuiviRendezVousCPNForm(forms.ModelForm):
+    class Meta:
+        model = RendezVousCPN
+        fields = [
+            "date_reelle",
+            "statut",
+            "observations",
+        ]
+        widgets = {
+            "date_reelle": forms.DateInput(attrs={"type": "date"}),
+            "observations": forms.Textarea(attrs={"rows": 3}),
+        }
 
     

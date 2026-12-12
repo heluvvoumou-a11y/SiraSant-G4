@@ -263,4 +263,30 @@ class RendezVousCPN(models.Model):
         if self.date_prevue and not self.prochaine_date_proposee:
             self.prochaine_date_proposee = self.proposer_prochaine_date(self.date_prevue)
         return super().save(*args, **kwargs)
+    date_reelle = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name="Date réelle du rendez-vous",
+    )
+
+    @property
+    def statut_suivi(self):
+        aujourd_hui = timezone.localdate()
+        if self.date_reelle:
+            if self.date_reelle <= self.date_prevue:
+                return "HONORE"
+            return "EN_RETARD"
+        if self.date_prevue and self.date_prevue < aujourd_hui:
+            return "NON_HONORE"
+        return "PLANIFIE"
+
+    @property
+    def statut_suivi_libelle(self):
+        libelles = {
+            "HONORE": "Honoré",
+            "EN_RETARD": "En retard",
+            "NON_HONORE": "Non honoré",
+            "PLANIFIE": "Planifié",
+        }
+        return libelles.get(self.statut_suivi, self.statut_suivi)
    

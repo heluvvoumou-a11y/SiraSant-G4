@@ -7,7 +7,7 @@ from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .forms import PatientCreationForm, RendezVousCPNForm, VisiteCreationForm
+from .forms import PatientCreationForm, RendezVousCPNForm,SuiviRendezVousCPNForm, VisiteCreationForm
 from accounts.audit import enregistrer_action
 from accounts.models import JournalAction
 from .models import Patient, RendezVousCPN, Visite
@@ -192,5 +192,45 @@ def programmer_cpn_view(request, patient_id):
             "patient": patient,
             "form": form,
             "prochaine_cpn_num": prochaine_cpn_num,
+        },
+    )
+
+
+@login_required
+@_verifier_droit_patient
+def suivi_cpn_view(request, patient_id, cpn_id):
+    patient = get_object_or_404(Patient, pk=patient_id)
+    cpn = get_object_or_404(RendezVousCPN, pk=cpn_id, patient=patient)
+
+    if request.method == "POST":
+        form = SuiviRendezVousCPNForm(request.POST, instance=cpn)
+        if form.is_valid():
+            cpn_maj = form.save()
+            enregistrer_action(
+                action=JournalAction.TypeAction.AUTRE,
+                utilisateur=request.user,
+                request=request,
+                cible=patient.numero_dossier,
+                details=(
+                    f"Suivi CPN #{cpn_maj.numero_cpn} : date prévue {cpn_maj.date_prevue}, "
+                    f"date réelle {cpn_maj.date_reelle or 'non renseignée'}, "
+                    f"statut suivi {cpn_maj.statut_suivi_libelle}."
+                ),
+            )
+            messages.success(
+                request,
+                f"Suivi de la CPN #{cpn_maj.numero_cpn} mis à jour ({cpn_maj.statut_suivi_libelle}).",
+            )
+            return redirect("patients:detail_patient", patient_id=patient.pk)
+    else:
+        form = SuiviRendezVousCPNForm(instance=cpn)
+
+    return render(
+        request,
+        "suivi_cpn.html",
+        {
+            "patient": patient,
+            "cpn": cpn,
+            "form": form,
         },
     )
