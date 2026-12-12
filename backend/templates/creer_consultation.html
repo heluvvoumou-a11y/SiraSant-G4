@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+
+{% block title %}Nouvelle consultation - {{ patient.numero_dossier }}{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+  <h2>Nouvelle consultation — {{ patient.nom|upper }} {{ patient.prenom }} ({{ patient.numero_dossier }})</h2>
+
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="btn btn-primary">Enregistrer la consultation</button>
+    <a href="{% url 'patients:detail_patient' patient.pk %}" class="btn btn-secondary">Annuler</a>
+  </form>
+</div>
+{% endblock %}

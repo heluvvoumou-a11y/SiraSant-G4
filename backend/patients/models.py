@@ -289,4 +289,113 @@ class RendezVousCPN(models.Model):
             "PLANIFIE": "Planifié",
         }
         return libelles.get(self.statut_suivi, self.statut_suivi)
-   
+
+class Consultation(models.Model):
+
+    class Statut(models.TextChoices):
+        BROUILLON = "BROUILLON", "Brouillon"
+        VALIDEE = "VALIDEE", "Validée"
+
+    patient = models.ForeignKey(
+        Patient,
+        on_delete=models.CASCADE,
+        related_name="consultations",
+        verbose_name="Patient",
+    )
+    visite = models.ForeignKey(
+        Visite,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="consultations",
+        verbose_name="Visite associée",
+    )
+    motif = models.CharField(
+        max_length=255,
+        verbose_name="Motif de consultation",
+    )
+    diagnostic = models.TextField(
+        verbose_name="Diagnostic",
+    )
+    traitement = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="Traitement / Prescription",
+    )
+    statut = models.CharField(
+        max_length=20,
+        choices=Statut.choices,
+        default=Statut.BROUILLON,
+        verbose_name="Statut",
+    )
+    medecin = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="consultations_realisees",
+        verbose_name="Soignant / Médecin",
+    )
+    date_consultation = models.DateTimeField(
+        default=timezone.now,
+        verbose_name="Date de consultation",
+    )
+    date_validation = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Date de validation",
+    )
+
+    class Meta:
+        ordering = ["-date_consultation", "-id"]
+        verbose_name = "Consultation"
+        verbose_name_plural = "Consultations"
+
+    def __str__(self):
+        return f"Consultation #{self.pk} - {self.patient.numero_dossier} ({self.get_statut_display()})"
+
+    def valider(self):
+        self.statut = self.Statut.VALIDEE
+        if not self.date_validation:
+            self.date_validation = timezone.now()
+        self.save(update_fields=["statut", "date_validation"])
+
+
+class AvenantConsultation(models.Model):
+    consultation_originale = models.ForeignKey(
+        Consultation,
+        on_delete=models.PROTECT,
+        related_name="avenants",
+        verbose_name="Consultation originale",
+    )
+    motif_correction = models.CharField(
+        max_length=255,
+        verbose_name="Motif de la correction",
+    )
+    diagnostic_corrige = models.TextField(
+        verbose_name="Diagnostic corrigé",
+    )
+    traitement_corrige = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="Traitement corrigé",
+    )
+    auteur = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="avenants_consultations",
+        verbose_name="Médecin-chef auteur",
+    )
+    date_avenant = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name="Date de l'avenant",
+    )
+
+    class Meta:
+        ordering = ["date_avenant", "id"]
+        verbose_name = "Avenant de consultation"
+        verbose_name_plural = "Avenants de consultation"
+
+    def __str__(self):
+        return f"Avenant #{self.pk} sur Consultation #{self.consultation_originale_id}"
+  

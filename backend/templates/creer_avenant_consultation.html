@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block title %}Avenant consultation #{{ consultation.pk }} - {{ patient.numero_dossier }}{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+  <h2>Correction par avenant — Consultation #{{ consultation.pk }} ({{ patient.numero_dossier }})</h2>
+
+  <div class="card mb-3">
+    <div class="card-header"><strong>Version originale (conservée intacte)</strong></div>
+    <div class="card-body">
+      <p><strong>Date :</strong> {{ consultation.date_consultation }}</p>
+      <p><strong>Motif :</strong> {{ consultation.motif }}</p>
+      <p><strong>Diagnostic original :</strong> {{ consultation.diagnostic }}</p>
+      <p><strong>Traitement original :</strong> {{ consultation.traitement|default:"Aucun" }}</p>
+    </div>
+  </div>
+
+  {% if avenants %}
+  <div class="mb-3">
+    <h4>Avenants précédents</h4>
+    <ul>
+      {% for av in avenants %}
+      <li>
+        <strong>Avenant #{{ av.pk }}</strong> ({{ av.date_avenant }}) par {{ av.auteur }} —
+        <em>{{ av.motif_correction }}</em> : {{ av.diagnostic_corrige }}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="btn btn-warning">Enregistrer l'avenant</button>
+    <a href="{% url 'patients:detail_patient' patient.pk %}" class="btn btn-secondary">Retour</a>
+  </form>
+</div>
+{% endblock %}
