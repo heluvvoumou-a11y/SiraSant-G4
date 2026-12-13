@@ -2,7 +2,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.utils import timezone
-
+from datetime import timedelta
 from patients.models import Patient
 
 
@@ -176,3 +176,49 @@ class MouvementStock(models.Model):
             medicament_verrouille.save(update_fields=["quantite_stock"])
 
             return super().save(*args, **kwargs)
+
+
+
+class LotMedicament(models.Model):
+    medicament = models.ForeignKey(
+        Medicament,
+        on_delete=models.CASCADE,
+        related_name="lots",
+        verbose_name="Médicament",
+    )
+    numero_lot = models.CharField(
+        max_length=100,
+        verbose_name="Numéro de lot",
+    )
+    quantite = models.PositiveIntegerField(
+        default=0,
+        verbose_name="Quantité dans le lot",
+    )
+    date_peremption = models.DateField(
+        verbose_name="Date de péremption",
+    )
+    date_creation = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name="Date d'enregistrement",
+    )
+
+    class Meta:
+        ordering = ["date_peremption", "id"]
+        verbose_name = "Lot de médicament"
+        verbose_name_plural = "Lots de médicaments"
+
+    def __str__(self):
+        return f"Lot {self.numero_lot} - {self.medicament.code} (exp. {self.date_peremption})"
+
+    @property
+    def jours_avant_peremption(self):
+        if not self.date_peremption:
+            return None
+        return (self.date_peremption - timezone.localdate()).days
+
+    @property
+    def alerte_peremption_60j(self):
+        jours = self.jours_avant_peremption
+        if jours is None:
+            return False
+        return jours < 60
