@@ -30,11 +30,30 @@
 
     {% if paiement %}
         <p>
-            <strong>Paiement enregistré :</strong> Reçu {{ paiement.reference_recu }} —
-            <a href="{% url 'paiements:detail_recu' paiement.pk %}">Voir le reçu</a>
+            <strong>Paiement enregistré :</strong> Reçu {{ paiement.reference_recu }}
+            {% if paiement.reference_transaction %}
+                — Transaction {{ paiement.reference_transaction }}
+            {% endif %}
+            — <a href="{% url 'paiements:detail_recu' paiement.pk %}">Voir le reçu</a>
         </p>
     {% elif ticket.statut == "EN_ATTENTE" %}
-        <p><a href="{% url 'paiements:payer_ticket_especes' ticket.pk %}">Encaisser en espèces</a></p>
+        <p>
+            <a href="{% url 'paiements:payer_ticket_especes' ticket.pk %}">Encaisser en espèces</a> |
+            <a href="{% url 'paiements:payer_ticket_mobile_money' ticket.pk %}">Simuler un paiement Mobile Money</a>
+        </p>
+    {% endif %}
+
+    {% if tentatives_paiement %}
+        <h2>Historique des tentatives de paiement</h2>
+        <ul>
+            {% for tentative in tentatives_paiement %}
+                <li>
+                    {{ tentative.reference_recu }} — {{ tentative.get_mode_paiement_display }}
+                    {% if tentative.reference_transaction %}({{ tentative.reference_transaction }}){% endif %}
+                    : {{ tentative.get_statut_transaction_display }} ({{ tentative.montant_paye }} FCFA)
+                </li>
+            {% endfor %}
+        </ul>
     {% endif %}
 </body>
 </html>
