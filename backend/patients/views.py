@@ -6,24 +6,24 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
-
-from .forms import PatientCreationForm, RendezVousCPNForm,SuiviRendezVousCPNForm, VisiteCreationForm
-from accounts.audit import enregistrer_action
-from accounts.models import JournalAction
-from .models import Patient, RendezVousCPN, Visite
-from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from .forms import (
     AvenantConsultationForm,
     ConsultationForm,
+    DiagnosticPrescriptionForm,
     PatientCreationForm,
     RendezVousCPNForm,
     SuiviRendezVousCPNForm,
     VisiteCreationForm,
 )
-from accounts.audit import enregistrer_action
-from accounts.models import JournalAction
+try:
+    from .audit import enregistrer_action, JournalAction
+except ImportError:
+    from accounts.audit import enregistrer_action
+    from accounts.models import JournalAction
+
 from .models import (
     AvenantConsultation,
     Consultation,
@@ -42,6 +42,13 @@ ROLES_AUTORISES_DOSSIER_PATIENT = {
 }
 
 
+def _est_medecin_chef(user):
+    return bool(
+        getattr(user, "is_superuser", False)
+        or getattr(user, "role", None) == User.Role.MEDECIN_CHEF
+    )
+
+
 def _verifier_droit_patient(view_func):
     try:
         from accounts.permissions import accueil_et_soins_requis
@@ -54,7 +61,7 @@ def _verifier_droit_patient(view_func):
             if getattr(request.user, "is_superuser", False):
                 return view_func(request, *args, **kwargs)
             if getattr(request.user, "role", None) not in ROLES_AUTORISES_DOSSIER_PATIENT:
-                msg = "Accès refusé : votre rôle ne vous autorise pas à accéder aux dossiers patients."
+                msg = "Acces refuse : votre role ne vous autorise pas a acceder aux dossiers patients."
                 messages.error(request, msg)
                 raise PermissionDenied(msg)
             return view_func(request, *args, **kwargs)
@@ -129,12 +136,19 @@ def detail_patient_view(request, patient_id):
         pk=patient_id,
     )
     visites = patient.visites.select_related("agent_accueil").order_by("-date_heure", "-id")
+    consultations = (
+        patient.consultations.select_related("medecin", "valide_par")
+        .prefetch_related("avenants__auteur")
+        .order_by("-date_consultation", "-id")
+    )
     return render(
         request,
         "patients/detail_patient.html",
         {
             "patient": patient,
             "visites": visites,
+            "consultations": consultations,
+            "peut_valider_consultation": _est_medecin_chef(request.user),
         },
     )
 
@@ -166,8 +180,6 @@ def creer_visite_view(request, patient_id):
             "form": form,
         },
     )
-
-
 
 
 @login_required
@@ -247,26 +259,29 @@ def suivi_cpn_view(request, patient_id, cpn_id):
 
     return render(
         request,
-        "suivi_cpn.html",
+        "patients/suivi_cpn.html",
         {
             "patient": patient,
             "cpn": cpn,
             "form": form,
         },
     )
+
+
 @login_required
 @_verifier_droit_patient
 def creer_consultation_view(request, patient_id):
     patient = get_object_or_404(Patient, pk=patient_id)
 
     if request.method == "POST":
-        form = ConsultationForm(request.POST)
+        form = ConsultationForm(request.POST, user=request.user)
         if form.is_valid():
             consultation = form.save(commit=False)
             consultation.patient = patient
             consultation.medecin = request.user
             if consultation.statut == Consultation.Statut.VALIDEE:
                 consultation.date_validation = timezone.now()
+                consultation.valide_par = request.user
             consultation.save()
 
             enregistrer_action(
@@ -282,11 +297,11 @@ def creer_consultation_view(request, patient_id):
             )
             return redirect("patients:detail_patient", patient_id=patient.pk)
     else:
-        form = ConsultationForm()
+        form = ConsultationForm(user=request.user)
 
     return render(
         request,
-        "creer_consultation.html",
+        "patients/creer_consultation.html",
         {
             "patient": patient,
             "form": form,
@@ -295,24 +310,104 @@ def creer_consultation_view(request, patient_id):
 
 
 @login_required
-def creer_avenant_consultation_view(request, patient_id, consultation_id):
-    if not (
-        getattr(request.user, "is_superuser", False)
-        or getattr(request.user, "role", None) == User.Role.MEDECIN_CHEF
-    ):
-        msg = "Accès refusé : seul le médecin-chef peut créer un avenant sur une consultation validée."
+@_verifier_droit_patient
+def modifier_consultation_view(request, patient_id, consultation_id):
+    patient = get_object_or_404(Patient, pk=patient_id)
+    consultation = get_object_or_404(Consultation, pk=consultation_id, patient=patient)
+
+    if consultation.statut == Consultation.Statut.VALIDEE:
+        messages.error(
+            request,
+            "Cette consultation est déjà validée et verrouillée. Utilisez un avenant pour toute correction.",
+        )
+        return redirect("patients:detail_patient", patient_id=patient.pk)
+
+    if request.method == "POST":
+        form = DiagnosticPrescriptionForm(request.POST, instance=consultation, user=request.user)
+        if form.is_valid():
+            consultation_maj = form.save(commit=False)
+            if consultation_maj.statut == Consultation.Statut.VALIDEE:
+                consultation_maj.date_validation = timezone.now()
+                consultation_maj.valide_par = request.user
+            consultation_maj.save()
+
+            enregistrer_action(
+                action=JournalAction.TypeAction.AUTRE,
+                utilisateur=request.user,
+                request=request,
+                cible=patient.numero_dossier,
+                details=(
+                    f"Mise à jour diagnostic/prescription consultation #{consultation_maj.pk} "
+                    f"(statut : {consultation_maj.get_statut_display()})."
+                ),
+            )
+            messages.success(
+                request,
+                f"Diagnostic et prescription enregistrés pour la consultation #{consultation_maj.pk} ({consultation_maj.get_statut_display()}).",
+            )
+            return redirect("patients:detail_patient", patient_id=patient.pk)
+    else:
+        form = DiagnosticPrescriptionForm(instance=consultation, user=request.user)
+
+    return render(
+        request,
+        "patients/modifier_consultation.html",
+        {
+            "patient": patient,
+            "consultation": consultation,
+            "form": form,
+            "peut_valider_consultation": _est_medecin_chef(request.user),
+        },
+    )
+
+
+@login_required
+@require_POST
+def valider_consultation_view(request, patient_id, consultation_id):
+    if not _est_medecin_chef(request.user):
+        msg = "Accès refusé : seul le médecin-chef peut valider une consultation."
         messages.error(request, msg)
         raise PermissionDenied(msg)
 
     patient = get_object_or_404(Patient, pk=patient_id)
     consultation = get_object_or_404(Consultation, pk=consultation_id, patient=patient)
 
-    if consultation.statut != Consultation.Statut.VALIDEE:
+    if consultation.statut == Consultation.Statut.VALIDEE:
+        messages.info(request, f"La consultation #{consultation.pk} est déjà validée.")
+        return redirect("patients:detail_patient", patient_id=patient.pk)
+
+    if not (consultation.diagnostic or "").strip():
         messages.error(
             request,
-            "Un avenant ne peut être ajouté que sur une consultation déjà validée.",
+            "Impossible de valider une consultation sans diagnostic. Veuillez d'abord renseigner le diagnostic.",
         )
-        return redirect("patients:detail_patient", patient_id=patient.pk)
+        return redirect(
+            "patients:modifier_consultation",
+            patient_id=patient.pk,
+            consultation_id=consultation.pk,
+        )
+
+    consultation.statut = Consultation.Statut.VALIDEE
+    consultation.date_validation = timezone.now()
+    consultation.valide_par = request.user
+    consultation.save()
+
+    enregistrer_action(
+        action=JournalAction.TypeAction.AUTRE,
+        utilisateur=request.user,
+        request=request,
+        cible=patient.numero_dossier,
+        details=f"Validation de la consultation #{consultation.pk} par {request.user}.",
+    )
+    messages.success(request, f"Consultation #{consultation.pk} validée et verrouillée.")
+    return redirect("patients:detail_patient", patient_id=patient.pk)
+
+
+@login_required
+@_verifier_droit_patient
+def ajouter_avenant_consultation_view(request, patient_id, consultation_id):
+    patient = get_object_or_404(Patient, pk=patient_id)
+    consultation = get_object_or_404(Consultation, pk=consultation_id, patient=patient)
 
     if request.method == "POST":
         form = AvenantConsultationForm(request.POST)
@@ -323,35 +418,30 @@ def creer_avenant_consultation_view(request, patient_id, consultation_id):
             avenant.save()
 
             enregistrer_action(
-                action=JournalAction.TypeAction.MODIFICATION_DOSSIER,
+                action=JournalAction.TypeAction.AUTRE,
                 utilisateur=request.user,
                 request=request,
                 cible=patient.numero_dossier,
-                details=(
-                    f"Ajout avenant #{avenant.pk} sur consultation validée #{consultation.pk} "
-                    f"(version originale conservée). Motif : {avenant.motif_correction}."
-                ),
+                details=f"Ajout d'un avenant (#{avenant.pk}) sur la consultation #{consultation.pk}.",
             )
             messages.success(
                 request,
-                f"Avenant #{avenant.pk} enregistré sur la consultation #{consultation.pk}. La version originale est conservée.",
+                f"Avenant ajouté à la consultation #{consultation.pk}.",
             )
             return redirect("patients:detail_patient", patient_id=patient.pk)
     else:
-        form = AvenantConsultationForm(
-            initial={
-                "diagnostic_corrige": consultation.diagnostic,
-                "traitement_corrige": consultation.traitement,
-            }
-        )
+        form = AvenantConsultationForm()
 
     return render(
         request,
-        "creer_avenant_consultation.html",
+        "patients/ajouter_avenant_consultation.html",
         {
             "patient": patient,
             "consultation": consultation,
-            "avenants": consultation.avenants.select_related("auteur").all(),
             "form": form,
         },
     )
+
+
+
+creer_avenant_consultation_view = ajouter_avenant_consultation_view
