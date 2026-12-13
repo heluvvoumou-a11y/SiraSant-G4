@@ -7,4 +7,5 @@ urlpatterns = [
     path("patients/", include("patients.urls", namespace="patients")),
     path("accounts/", include("accounts.urls")),
     path("paiements/", include("paiements.urls", namespace="paiements")),
+    path("stock/", include("stock.urls", namespace="stock")),
 ]

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ medicament.nom }} - SiraSanté</title>
+</head>
+<body>
+    <h1>{{ medicament.code }} — {{ medicament.nom }}</h1>
+    <p><a href="{% url 'stock:tableau_bord' %}">← Retour au stock</a></p>
+
+    <p><strong>Stock actuel :</strong> {{ medicament.quantite_stock }} {{ medicament.unite }}</p>
+    <p><strong>Seuil d'alerte :</strong> {{ medicament.seuil_alerte }} {{ medicament.unite }}</p>
+
+    <h2>Historique des mouvements</h2>
+    <table border="1" cellpadding="5" cellspacing="0">
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Type</th>
+                <th>Quantité</th>
+                <th>Stock avant</th>
+                <th>Stock après</th>
+                <th>Patient</th>
+                <th>Motif</th>
+                <th>Agent</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for mvt in mouvements %}
+                <tr>
+                    <td>{{ mvt.date_mouvement }}</td>
+                    <td>{{ mvt.get_type_mouvement_display }}</td>
+                    <td>{{ mvt.quantite }}</td>
+                    <td>{{ mvt.quantite_avant }}</td>
+                    <td>{{ mvt.quantite_apres }}</td>
+                    <td>{{ mvt.patient|default:"-" }}</td>
+                    <td>{{ mvt.motif|default:"-" }}</td>
+                    <td>{{ mvt.effectue_par }}</td>
+                </tr>
+            {% empty %}
+                <tr>
+                    <td colspan="8">Aucun mouvement sur ce médicament.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</body>
+</html>

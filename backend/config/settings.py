@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     'accounts',
     'patients',
     'paiements',
+    'stock',
 ]
 
 MIDDLEWARE = [
