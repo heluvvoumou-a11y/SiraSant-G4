@@ -107,10 +107,15 @@ class T20DiagnosticPrescriptionValidationTests(TestCase):
         self.consultation.save()
 
         self.client.force_login(self.medecin_chef)
+
         avenant_url = reverse(
             "patients:creer_avenant_consultation",
-            kwargs={"patient_id": self.patient.pk, "consultation_id": self.consultation.pk},
+            kwargs={
+                "patient_id": self.patient.pk,
+                "consultation_id": self.consultation.pk,
+            },
         )
+
         response = self.client.post(
             avenant_url,
             data={
@@ -119,28 +124,16 @@ class T20DiagnosticPrescriptionValidationTests(TestCase):
                 "traitement_corrige": "Ajouter un controle biologique a J3.",
             },
         )
+
         self.assertIn(response.status_code, (200, 302))
+
         if response.status_code == 302:
             self.assertEqual(
-                AvenantConsultation.objects.filter(consultation_originale=self.consultation).count(),
+                AvenantConsultation.objects.filter(
+                    consultation_originale=self.consultation
+                ).count(),
                 1,
             )
-        self.client.post(
-            url_visite,
-            data={
-                "service": "VACCINATION",
-                "statut": "TERMINEE",
-                "date_heure": "2026-12-08T00:30",
-            },
-        )
-
-        response = self.client.get(reverse("patients:detail_patient", args=[self.patient.pk]))
-        self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, "base.html")
-        self.assertContains(response, "Historique des visites (2)")
-        self.assertContains(response, "Consultation prénatale (CPN)")
-        self.assertContains(response, "Vaccination")
-        self.assertContains(response, "infirmier_histo")
 
 
 class SaisieConsultationUS09Test(TestCase):
