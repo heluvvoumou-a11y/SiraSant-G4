@@ -136,11 +136,13 @@ def detail_patient_view(request, patient_id):
         pk=patient_id,
     )
     visites = patient.visites.select_related("agent_accueil").order_by("-date_heure", "-id")
+
     consultations = (
         patient.consultations.select_related("medecin", "valide_par")
         .prefetch_related("avenants__auteur")
         .order_by("-date_consultation", "-id")
     )
+
     return render(
         request,
         "patients/detail_patient.html",
@@ -149,6 +151,7 @@ def detail_patient_view(request, patient_id):
             "visites": visites,
             "consultations": consultations,
             "peut_valider_consultation": _est_medecin_chef(request.user),
+
         },
     )
 
@@ -272,9 +275,17 @@ def suivi_cpn_view(request, patient_id, cpn_id):
 @_verifier_droit_patient
 def creer_consultation_view(request, patient_id):
     patient = get_object_or_404(Patient, pk=patient_id)
+    visite_id = request.GET.get("visite")
+    initial_data = {}
+    if visite_id and visite_id.isdigit():
+        visite_preselect = patient.visites.filter(pk=int(visite_id)).first()
+        if visite_preselect:
+            initial_data["visite"] = visite_preselect.pk
+            if visite_preselect.service == Visite.Service.URGENCE:
+                initial_data["exception_urgence"] = True
 
     if request.method == "POST":
-        form = ConsultationForm(request.POST, user=request.user)
+        form = ConsultationForm(request.POST, patient=patient)
         if form.is_valid():
             consultation = form.save(commit=False)
             consultation.patient = patient
@@ -284,12 +295,19 @@ def creer_consultation_view(request, patient_id):
                 consultation.valide_par = request.user
             consultation.save()
 
+            if consultation.visite and consultation.visite.statut == Visite.Statut.EN_ATTENTE:
+                consultation.visite.statut = Visite.Statut.EN_COURS
+                consultation.visite.save(update_fields=["statut"])
+
             enregistrer_action(
                 action=JournalAction.TypeAction.AUTRE,
                 utilisateur=request.user,
                 request=request,
                 cible=patient.numero_dossier,
-                details=f"Création consultation #{consultation.pk} ({consultation.get_statut_display()}).",
+                details=(
+                    f"Création consultation #{consultation.pk} "
+                    f"(visite #{consultation.visite_id or 'aucune'}, {consultation.get_statut_display()})."
+                ),
             )
             messages.success(
                 request,

@@ -1,7 +1,10 @@
+import re
 from django import forms
 from django.utils import timezone
-from .models import Patient, Visite
-from .models import AvenantConsultation, Consultation, RendezVousCPN
+from .models import AvenantConsultation, Consultation, Patient, RendezVousCPN, Visite
+
+TENSION_REGEX = re.compile(r"^\d{2,3}/\d{2,3}(\s*mmHg)?$", re.IGNORECASE)
+
 
 class PatientCreationForm(forms.ModelForm):
 
@@ -66,6 +69,7 @@ class VisiteCreationForm(forms.ModelForm):
         fields = [
             "service",
             "statut",
+            "est_payee",
             "date_heure",
         ]
         widgets = {
@@ -89,11 +93,6 @@ class VisiteCreationForm(forms.ModelForm):
         return service
 
 
-
-from django import forms
-from .models import RendezVousCPN
-
-
 class RendezVousCPNForm(forms.ModelForm):
     class Meta:
         model = RendezVousCPN
@@ -109,6 +108,7 @@ class RendezVousCPNForm(forms.ModelForm):
             "prochaine_date_proposee": forms.DateInput(attrs={"type": "date"}),
             "observations": forms.Textarea(attrs={"rows": 3}),
         }
+
 
 class SuiviRendezVousCPNForm(forms.ModelForm):
     class Meta:
@@ -128,15 +128,80 @@ class ConsultationForm(forms.ModelForm):
     class Meta:
         model = Consultation
         fields = [
+            "visite",
             "motif",
+            "poids",
+            "temperature",
+            "tension",
+            "exception_urgence",
             "diagnostic",
             "traitement",
             "statut",
         ]
         widgets = {
+            "motif": forms.TextInput(attrs={"placeholder": "Ex. : Fièvre et céphalées depuis 2 jours"}),
+            "poids": forms.NumberInput(attrs={"step": "0.1", "min": "0.5", "max": "400", "placeholder": "Ex. : 68.5"}),
+            "temperature": forms.NumberInput(attrs={"step": "0.1", "min": "30.0", "max": "45.0", "placeholder": "Ex. : 38.4"}),
+            "tension": forms.TextInput(attrs={"placeholder": "Ex. : 120/80"}),
             "diagnostic": forms.Textarea(attrs={"rows": 3}),
             "traitement": forms.Textarea(attrs={"rows": 3}),
         }
+
+    def __init__(self, *args, patient=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.patient = patient
+        if patient is not None:
+            self.fields["visite"].queryset = Visite.objects.filter(patient=patient).order_by("-date_heure", "-id")
+        else:
+            self.fields["visite"].queryset = Visite.objects.none()
+        self.fields["visite"].required = False
+        self.fields["visite"].empty_label = "-- Sélectionner une visite du patient --"
+
+    def clean_motif(self):
+        motif = (self.cleaned_data.get("motif") or "").strip()
+        if not motif:
+            raise forms.ValidationError("Le motif de consultation est obligatoire.")
+        return motif
+
+    def clean_poids(self):
+        poids = self.cleaned_data.get("poids")
+        if poids is not None and (poids <= 0 or poids > 400):
+            raise forms.ValidationError("Le poids doit être compris entre 0,1 et 400 kg.")
+        return poids
+
+    def clean_temperature(self):
+        temperature = self.cleaned_data.get("temperature")
+        if temperature is not None and (temperature < 30 or temperature > 45):
+            raise forms.ValidationError("La température doit être comprise entre 30,0 °C et 45,0 °C.")
+        return temperature
+
+    def clean_tension(self):
+        tension = (self.cleaned_data.get("tension") or "").strip()
+        if tension and not TENSION_REGEX.match(tension):
+            raise forms.ValidationError("Format de tension invalide (attendu : ex. 120/80 ou 12/8).")
+        return tension
+
+    def clean(self):
+        cleaned_data = super().clean()
+        visite = cleaned_data.get("visite")
+        exception_urgence = bool(cleaned_data.get("exception_urgence"))
+
+        if visite and self.patient and visite.patient_id != self.patient.pk:
+            raise forms.ValidationError("La visite sélectionnée n'appartient pas à ce patient.")
+
+        if visite is not None:
+            if not (visite.est_payee or visite.service == Visite.Service.URGENCE or exception_urgence):
+                raise forms.ValidationError(
+                    "Consultation impossible : la visite sélectionnée n'est pas payée. "
+                    "Veuillez enregistrer le paiement ou cocher l'exception d'urgence."
+                )
+        else:
+            if not exception_urgence:
+                raise forms.ValidationError(
+                    "Veuillez rattacher une visite payée ou cocher l'exception d'urgence."
+                )
+
+        return cleaned_data
 
 
 class AvenantConsultationForm(forms.ModelForm):
@@ -192,3 +257,5 @@ class DiagnosticPrescriptionForm(forms.ModelForm):
                 "Impossible de valider une consultation sans diagnostic."
             )
         return cleaned_data
+        
+

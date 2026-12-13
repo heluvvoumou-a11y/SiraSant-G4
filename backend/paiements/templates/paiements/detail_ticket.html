@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Ticket {{ ticket.numero_ticket }} - SiraSanté</title>
+</head>
+<body>
+    <h1>Ticket {{ ticket.numero_ticket }}</h1>
+
+    <p><a href="{% url 'paiements:liste_tickets' %}">← Retour à la liste des tickets</a></p>
+
+    {% if messages %}
+        <ul>
+            {% for message in messages %}
+                <li>{{ message }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    <ul>
+        <li><strong>Numéro de ticket :</strong> {{ ticket.numero_ticket }}</li>
+        <li><strong>Patient :</strong> {{ ticket.patient }}</li>
+        <li><strong>Visite associée :</strong> Visite #{{ ticket.visite.pk }} ({{ ticket.visite.get_service_display }})</li>
+        <li><strong>Prestation :</strong> {{ ticket.prestation.code }} — {{ ticket.prestation.libelle }}</li>
+        <li><strong>Montant appliqué :</strong> {{ ticket.montant }} FCFA</li>
+        <li><strong>Statut :</strong> {{ ticket.get_statut_display }}</li>
+        <li><strong>Créé par :</strong> {{ ticket.cree_par|default:"-" }}</li>
+        <li><strong>Date de création :</strong> {{ ticket.date_creation }}</li>
+    </ul>
+
+    {% if paiement %}
+        <p>
+            <strong>Paiement enregistré :</strong> Reçu {{ paiement.reference_recu }}
+            {% if paiement.reference_transaction %}
+                — Transaction {{ paiement.reference_transaction }}
+            {% endif %}
+            — <a href="{% url 'paiements:detail_recu' paiement.pk %}">Voir le reçu</a>
+        </p>
+    {% elif ticket.statut == "EN_ATTENTE" %}
+        <p>
+            <a href="{% url 'paiements:payer_ticket_especes' ticket.pk %}">Encaisser en espèces</a> |
+            <a href="{% url 'paiements:payer_ticket_mobile_money' ticket.pk %}">Simuler un paiement Mobile Money</a>
+        </p>
+    {% endif %}
+
+    {% if tentatives_paiement %}
+        <h2>Historique des tentatives de paiement</h2>
+        <ul>
+            {% for tentative in tentatives_paiement %}
+                <li>
+                    {{ tentative.reference_recu }} — {{ tentative.get_mode_paiement_display }}
+                    {% if tentative.reference_transaction %}({{ tentative.reference_transaction }}){% endif %}
+                    : {{ tentative.get_statut_transaction_display }} ({{ tentative.montant_paye }} FCFA)
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+</body>
+</html>

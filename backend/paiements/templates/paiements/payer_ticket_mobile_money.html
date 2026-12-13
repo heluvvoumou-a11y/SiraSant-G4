@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Paiement Mobile Money - {{ ticket.numero_ticket }} - SiraSanté</title>
+</head>
+<body>
+    <h1>Paiement Mobile Money (simulé) — Ticket {{ ticket.numero_ticket }}</h1>
+
+    <p><a href="{% url 'paiements:detail_ticket' ticket.pk %}">← Retour au ticket</a></p>
+
+    {% if messages %}
+        <ul>
+            {% for message in messages %}
+                <li>{{ message }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    <p><strong>Patient :</strong> {{ ticket.patient }}</p>
+    <p><strong>Prestation :</strong> {{ ticket.prestation.libelle }}</p>
+    <p><strong>Montant à payer :</strong> {{ ticket.montant }} FCFA</p>
+
+    <form method="post">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for field in form %}
+            <div>
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {{ field.errors }}
+            </div>
+        {% endfor %}
+        <button type="submit">Exécuter la simulation Mobile Money</button>
+    </form>
+</body>
+</html>
