@@ -216,3 +216,46 @@ class AvenantConsultationForm(forms.ModelForm):
             "diagnostic_corrige": forms.Textarea(attrs={"rows": 3}),
             "traitement_corrige": forms.Textarea(attrs={"rows": 3}),
         }
+
+class DiagnosticPrescriptionForm(forms.ModelForm):
+    class Meta:
+        model = Consultation
+        fields = [
+            "diagnostic",
+            "traitement",
+            "statut",
+        ]
+        widgets = {
+            "diagnostic": forms.Textarea(attrs={"rows": 3}),
+            "traitement": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+        if "statut" in self.fields:
+            est_chef = bool(
+                user
+                and (
+                    getattr(user, "is_superuser", False)
+                    or getattr(user, "role", None) == "MEDECIN_CHEF"
+                )
+            )
+            if not est_chef:
+                self.fields["statut"].choices = [
+                    (val, lbl)
+                    for val, lbl in self.fields["statut"].choices
+                    if val != Consultation.Statut.VALIDEE
+                ]
+
+    def clean(self):
+        cleaned_data = super().clean()
+        statut = cleaned_data.get("statut")
+        diagnostic = (cleaned_data.get("diagnostic") or "").strip()
+        if statut == Consultation.Statut.VALIDEE and not diagnostic:
+            raise forms.ValidationError(
+                "Impossible de valider une consultation sans diagnostic."
+            )
+        return cleaned_data
+        
+

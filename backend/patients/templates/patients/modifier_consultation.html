@@ -1,0 +1,23 @@
+﻿{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4">
+  <h2>Modifier consultation #{{ consultation.pk }} — {{ patient.numero_dossier }}</h2>
+  <p class="text-muted">Patient : {{ patient.nom|upper }} {{ patient.prenom }} | Statut actuel : {{ consultation.get_statut_display }}</p>
+
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="btn btn-primary">Enregistrer</button>
+    <a href="{% url 'patients:detail_patient' patient.pk %}" class="btn btn-secondary">Annuler</a>
+  </form>
+
+  {% if peut_valider_consultation and consultation.statut != "VALIDEE" %}
+    <hr>
+    <form method="post" action="{% url 'patients:valider_consultation' patient.pk consultation.pk %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-success">Valider et verrouiller la consultation</button>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}
