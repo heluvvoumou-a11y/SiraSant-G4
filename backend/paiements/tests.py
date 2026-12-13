@@ -230,3 +230,114 @@ class PaiementEspecesTest(TestCase):
         self.client.force_login(self.receptionniste)
         reponse = self.client.get(url)
         self.assertEqual(reponse.status_code, 403)
+
+
+class PaiementMobileMoneyTest(TestCase):
+    def setUp(self):
+        self.caissier = User.objects.create_user(
+            username="caissier_t26",
+            password="Password123!",
+            role=User.Role.CAISSIER,
+        )
+        self.receptionniste = User.objects.create_user(
+            username="recep_t26",
+            password="Password123!",
+            role=User.Role.RECEPTIONNISTE,
+        )
+        self.patient = Patient.objects.create(
+            nom="Traore",
+            prenom="Issa",
+            sexe=Patient.Sexe.MASCULIN,
+            age_declare=29,
+            cree_par=self.receptionniste,
+        )
+        self.visite = Visite.objects.create(
+            patient=self.patient,
+            service=Visite.Service.CONSULTATION,
+            agent_accueil=self.receptionniste,
+        )
+        self.prestation = Prestation.objects.create(
+            code="CONS_MM",
+            libelle="Consultation Mobile Money",
+            service=Visite.Service.CONSULTATION,
+            tarif=Decimal("2000.00"),
+        )
+        self.ticket1 = Ticket.objects.create(
+            patient=self.patient,
+            visite=self.visite,
+            prestation=self.prestation,
+            cree_par=self.caissier,
+        )
+        self.ticket2 = Ticket.objects.create(
+            patient=self.patient,
+            visite=self.visite,
+            prestation=self.prestation,
+            cree_par=self.caissier,
+        )
+
+    def test_paiement_mobile_money_confirme_genere_reference_transaction_unique(self):
+        self.client.force_login(self.caissier)
+        date_str = timezone.localtime().strftime("%Y-%m-%dT%H:%M")
+
+        res1 = self.client.post(
+            reverse("paiements:payer_ticket_mobile_money", kwargs={"ticket_id": self.ticket1.pk}),
+            {
+                "operateur_mobile_money": Paiement.OperateurMobileMoney.ORANGE_MONEY,
+                "telephone_payeur": "76112233",
+                "montant_paye": "2000.00",
+                "statut_transaction": Paiement.StatutTransaction.CONFIRME,
+                "date_paiement": date_str,
+            },
+        )
+        self.assertEqual(res1.status_code, 302)
+
+        res2 = self.client.post(
+            reverse("paiements:payer_ticket_mobile_money", kwargs={"ticket_id": self.ticket2.pk}),
+            {
+                "operateur_mobile_money": Paiement.OperateurMobileMoney.MOOV_MONEY,
+                "telephone_payeur": "66445566",
+                "montant_paye": "2000.00",
+                "statut_transaction": Paiement.StatutTransaction.CONFIRME,
+                "date_paiement": date_str,
+            },
+        )
+        self.assertEqual(res2.status_code, 302)
+
+        p1 = Paiement.objects.get(ticket=self.ticket1)
+        p2 = Paiement.objects.get(ticket=self.ticket2)
+
+        self.assertEqual(p1.mode_paiement, Paiement.ModePaiement.MOBILE_MONEY)
+        self.assertTrue(p1.reference_transaction.startswith("MM-"))
+        self.assertTrue(p2.reference_transaction.startswith("MM-"))
+        self.assertNotEqual(p1.reference_transaction, p2.reference_transaction)
+        self.assertNotEqual(p1.reference_recu, p2.reference_recu)
+
+        self.ticket1.refresh_from_db()
+        self.visite.refresh_from_db()
+        self.assertEqual(self.ticket1.statut, Ticket.Statut.PAYE)
+        self.assertTrue(self.visite.est_payee)
+
+    def test_simulation_mobile_money_echouee_garde_ticket_en_attente(self):
+        self.client.force_login(self.caissier)
+        date_str = timezone.localtime().strftime("%Y-%m-%dT%H:%M")
+
+        res = self.client.post(
+            reverse("paiements:payer_ticket_mobile_money", kwargs={"ticket_id": self.ticket1.pk}),
+            {
+                "operateur_mobile_money": Paiement.OperateurMobileMoney.WAVE,
+                "telephone_payeur": "70998877",
+                "montant_paye": "2000.00",
+                "statut_transaction": Paiement.StatutTransaction.ECHOUE,
+                "date_paiement": date_str,
+            },
+        )
+        self.assertEqual(res.status_code, 302)
+
+        paiement = Paiement.objects.get(ticket=self.ticket1)
+        self.assertEqual(paiement.statut_transaction, Paiement.StatutTransaction.ECHOUE)
+        self.assertTrue(paiement.reference_transaction.startswith("MM-"))
+
+        self.ticket1.refresh_from_db()
+        self.visite.refresh_from_db()
+        self.assertEqual(self.ticket1.statut, Ticket.Statut.EN_ATTENTE)
+        self.assertFalse(self.visite.est_payee)

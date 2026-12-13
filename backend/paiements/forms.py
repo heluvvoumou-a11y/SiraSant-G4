@@ -75,3 +75,42 @@ class PaiementEspecesForm(forms.ModelForm):
                 f"Le montant payé ({montant} FCFA) est inférieur au montant du ticket ({self.ticket.montant} FCFA)."
             )
         return montant
+
+
+class PaiementMobileMoneyForm(forms.ModelForm):
+    class Meta:
+        model = Paiement
+        fields = [
+            "operateur_mobile_money",
+            "telephone_payeur",
+            "montant_paye",
+            "statut_transaction",
+            "date_paiement",
+        ]
+        widgets = {
+            "date_paiement": forms.DateTimeInput(attrs={"type": "datetime-local"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        self.ticket = kwargs.pop("ticket")
+        super().__init__(*args, **kwargs)
+        self.fields["montant_paye"].initial = self.ticket.montant
+        self.fields["statut_transaction"].initial = Paiement.StatutTransaction.CONFIRME
+        if not self.initial.get("date_paiement"):
+            self.fields["date_paiement"].initial = timezone.localtime().strftime("%Y-%m-%dT%H:%M")
+
+    def clean_telephone_payeur(self):
+        telephone = (self.cleaned_data.get("telephone_payeur") or "").strip()
+        if not telephone:
+            raise forms.ValidationError("Veuillez saisir le numéro de téléphone du payeur.")
+        return telephone
+
+    def clean_montant_paye(self):
+        montant = self.cleaned_data.get("montant_paye")
+        if montant is None or montant <= Decimal("0.00"):
+            raise forms.ValidationError("Le montant payé doit être supérieur à zéro.")
+        if montant < self.ticket.montant:
+            raise forms.ValidationError(
+                f"Le montant payé ({montant} FCFA) est inférieur au montant du ticket ({self.ticket.montant} FCFA)."
+            )
+        return montant

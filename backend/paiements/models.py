@@ -35,6 +35,20 @@ class SequenceRecu(models.Model):
         return f"{self.prefixe}-{self.annee} ({self.dernier_numero})"
 
 
+class SequenceTransactionMobileMoney(models.Model):
+    prefixe = models.CharField(max_length=10, default="MM")
+    annee = models.PositiveIntegerField()
+    dernier_numero = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        unique_together = [("prefixe", "annee")]
+        verbose_name = "Séquence de transaction Mobile Money"
+        verbose_name_plural = "Séquences de transactions Mobile Money"
+
+    def __str__(self):
+        return f"{self.prefixe}-{self.annee} ({self.dernier_numero})"
+
+
 class Prestation(models.Model):
     PRESTATIONS_PAR_DEFAUT = [
         ("CONS_GEN", "Consultation générale", Visite.Service.CONSULTATION, Decimal("1000.00")),
@@ -205,6 +219,15 @@ class Paiement(models.Model):
         ESPECES = "ESPECES", "Espèces"
         MOBILE_MONEY = "MOBILE_MONEY", "Mobile Money"
 
+    class OperateurMobileMoney(models.TextChoices):
+        ORANGE_MONEY = "ORANGE_MONEY", "Orange Money"
+        MOOV_MONEY = "MOOV_MONEY", "Moov Money"
+        WAVE = "WAVE", "Wave"
+
+    class StatutTransaction(models.TextChoices):
+        CONFIRME = "CONFIRME", "Confirmé"
+        ECHOUE = "ECHOUE", "Échoué"
+
     reference_recu = models.CharField(
         max_length=25,
         unique=True,
@@ -212,17 +235,45 @@ class Paiement(models.Model):
         db_index=True,
         verbose_name="Référence du reçu",
     )
-    ticket = models.OneToOneField(
+    ticket = models.ForeignKey(
         Ticket,
         on_delete=models.PROTECT,
-        related_name="paiement",
-        verbose_name="Ticket payé",
+        related_name="paiements",
+        verbose_name="Ticket concerné",
     )
     mode_paiement = models.CharField(
         max_length=20,
         choices=ModePaiement.choices,
         default=ModePaiement.ESPECES,
         verbose_name="Mode de paiement",
+    )
+    operateur_mobile_money = models.CharField(
+        max_length=30,
+        choices=OperateurMobileMoney.choices,
+        blank=True,
+        default="",
+        verbose_name="Opérateur Mobile Money",
+    )
+    telephone_payeur = models.CharField(
+        max_length=30,
+        blank=True,
+        default="",
+        verbose_name="Numéro de téléphone payeur",
+    )
+    reference_transaction = models.CharField(
+        max_length=35,
+        unique=True,
+        null=True,
+        blank=True,
+        editable=False,
+        db_index=True,
+        verbose_name="Référence de transaction",
+    )
+    statut_transaction = models.CharField(
+        max_length=20,
+        choices=StatutTransaction.choices,
+        default=StatutTransaction.CONFIRME,
+        verbose_name="Statut de transaction",
     )
     montant_paye = models.DecimalField(
         max_digits=10,
@@ -261,6 +312,19 @@ class Paiement(models.Model):
             seq.save(update_fields=["dernier_numero"])
             return f"{prefixe}-{annee_cible:04d}-{seq.dernier_numero:05d}"
 
+    @classmethod
+    def generer_reference_transaction(cls, annee=None, prefixe="MM"):
+        annee_cible = annee or timezone.localdate().year
+        with transaction.atomic():
+            seq, _ = SequenceTransactionMobileMoney.objects.select_for_update().get_or_create(
+                prefixe=prefixe,
+                annee=annee_cible,
+                defaults={"dernier_numero": 0},
+            )
+            seq.dernier_numero += 1
+            seq.save(update_fields=["dernier_numero"])
+            return f"{prefixe}-{annee_cible:04d}-{seq.dernier_numero:05d}"
+
     def clean(self):
         super().clean()
         if self.ticket_id and not self.pk:
@@ -279,10 +343,23 @@ class Paiement(models.Model):
                     )
                 }
             )
+        if self.mode_paiement == self.ModePaiement.MOBILE_MONEY:
+            if not self.operateur_mobile_money:
+                raise ValidationError(
+                    {"operateur_mobile_money": "Veuillez sélectionner un opérateur Mobile Money."}
+                )
+            if not (self.telephone_payeur or "").strip():
+                raise ValidationError(
+                    {"telephone_payeur": "Veuillez saisir le numéro de téléphone du payeur."}
+                )
+
+    @property
+    def est_confirme(self):
+        return self.statut_transaction == self.StatutTransaction.CONFIRME
 
     @property
     def monnaie_rendue(self):
-        if not self.ticket_id or self.montant_paye is None:
+        if self.mode_paiement != self.ModePaiement.ESPECES or not self.ticket_id or self.montant_paye is None:
             return Decimal("0.00")
         rendu = self.montant_paye - self.ticket.montant
         return rendu if rendu > Decimal("0.00") else Decimal("0.00")
@@ -290,6 +367,8 @@ class Paiement(models.Model):
     def save(self, *args, **kwargs):
         if self.montant_paye is None and self.ticket_id:
             self.montant_paye = self.ticket.montant
+        if self.telephone_payeur:
+            self.telephone_payeur = self.telephone_payeur.strip()
         self.clean()
 
         with transaction.atomic():
@@ -307,14 +386,27 @@ class Paiement(models.Model):
             else:
                 resultat = super().save(*args, **kwargs)
 
-            ticket = self.ticket
-            if ticket.statut != Ticket.Statut.PAYE:
-                ticket.statut = Ticket.Statut.PAYE
-                ticket.save(update_fields=["statut"])
+            if self.mode_paiement == self.ModePaiement.MOBILE_MONEY and not self.reference_transaction:
+                for _ in range(5):
+                    self.reference_transaction = self.generer_reference_transaction()
+                    try:
+                        with transaction.atomic():
+                            super().save(update_fields=["reference_transaction"])
+                        break
+                    except IntegrityError:
+                        self.reference_transaction = None
+                else:
+                    raise IntegrityError("Impossible de générer une référence de transaction Mobile Money unique.")
 
-            visite = ticket.visite
-            if not visite.est_payee:
-                visite.est_payee = True
-                visite.save(update_fields=["est_payee"])
+            if self.statut_transaction == self.StatutTransaction.CONFIRME:
+                ticket = self.ticket
+                if ticket.statut != Ticket.Statut.PAYE:
+                    ticket.statut = Ticket.Statut.PAYE
+                    ticket.save(update_fields=["statut"])
+
+                visite = ticket.visite
+                if not visite.est_payee:
+                    visite.est_payee = True
+                    visite.save(update_fields=["est_payee"])
 
             return resultat
