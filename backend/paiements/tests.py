@@ -3,9 +3,10 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from patients.models import Patient, Visite
-from .models import Prestation, Ticket
+from .models import Paiement, Prestation, Ticket
 
 User = get_user_model()
 
@@ -123,3 +124,109 @@ class GenerationTicketTest(TestCase):
         self.assertEqual(Ticket.objects.count(), 1)
         ticket = Ticket.objects.first()
         self.assertEqual(ticket.montant, Decimal("2500.00"))
+
+
+class PaiementEspecesTest(TestCase):
+    def setUp(self):
+        self.caissier = User.objects.create_user(
+            username="caissier_t25",
+            password="Password123!",
+            role=User.Role.CAISSIER,
+        )
+        self.receptionniste = User.objects.create_user(
+            username="recep_t25",
+            password="Password123!",
+            role=User.Role.RECEPTIONNISTE,
+        )
+        self.patient = Patient.objects.create(
+            nom="Kouyate",
+            prenom="Sekou",
+            sexe=Patient.Sexe.MASCULIN,
+            age_declare=35,
+            cree_par=self.receptionniste,
+        )
+        self.visite = Visite.objects.create(
+            patient=self.patient,
+            service=Visite.Service.CONSULTATION,
+            agent_accueil=self.receptionniste,
+        )
+        self.prestation = Prestation.objects.create(
+            code="CONS_ESP",
+            libelle="Consultation caisse",
+            service=Visite.Service.CONSULTATION,
+            tarif=Decimal("3000.00"),
+        )
+        self.ticket = Ticket.objects.create(
+            patient=self.patient,
+            visite=self.visite,
+            prestation=self.prestation,
+            cree_par=self.caissier,
+        )
+
+    def test_paiement_especes_genere_recu_et_met_a_jour_ticket_et_visite(self):
+        url = reverse("paiements:payer_ticket_especes", kwargs={"ticket_id": self.ticket.pk})
+        self.client.force_login(self.caissier)
+
+        date_str = timezone.localtime().strftime("%Y-%m-%dT%H:%M")
+        reponse = self.client.post(
+            url,
+            {
+                "montant_paye": "5000.00",
+                "date_paiement": date_str,
+            },
+        )
+
+        self.assertEqual(reponse.status_code, 302)
+        self.assertEqual(Paiement.objects.count(), 1)
+
+        paiement = Paiement.objects.first()
+        self.assertTrue(paiement.reference_recu.startswith("REC-"))
+        self.assertEqual(paiement.mode_paiement, Paiement.ModePaiement.ESPECES)
+        self.assertEqual(paiement.caissier, self.caissier)
+        self.assertEqual(paiement.montant_paye, Decimal("5000.00"))
+        self.assertEqual(paiement.monnaie_rendue, Decimal("2000.00"))
+
+        self.ticket.refresh_from_db()
+        self.visite.refresh_from_db()
+        self.assertEqual(self.ticket.statut, Ticket.Statut.PAYE)
+        self.assertTrue(self.visite.est_payee)
+
+    def test_refus_paiement_montant_inferieur_et_double_paiement(self):
+        url = reverse("paiements:payer_ticket_especes", kwargs={"ticket_id": self.ticket.pk})
+        self.client.force_login(self.caissier)
+
+        date_str = timezone.localtime().strftime("%Y-%m-%dT%H:%M")
+        res_insuffisant = self.client.post(
+            url,
+            {
+                "montant_paye": "1000.00",
+                "date_paiement": date_str,
+            },
+        )
+        self.assertEqual(res_insuffisant.status_code, 200)
+        self.assertEqual(Paiement.objects.count(), 0)
+
+        self.client.post(
+            url,
+            {
+                "montant_paye": "3000.00",
+                "date_paiement": date_str,
+            },
+        )
+        self.assertEqual(Paiement.objects.count(), 1)
+
+        res_second = self.client.post(
+            url,
+            {
+                "montant_paye": "3000.00",
+                "date_paiement": date_str,
+            },
+        )
+        self.assertEqual(res_second.status_code, 302)
+        self.assertEqual(Paiement.objects.count(), 1)
+
+    def test_refus_paiement_par_role_non_autorise(self):
+        url = reverse("paiements:payer_ticket_especes", kwargs={"ticket_id": self.ticket.pk})
+        self.client.force_login(self.receptionniste)
+        reponse = self.client.get(url)
+        self.assertEqual(reponse.status_code, 403)

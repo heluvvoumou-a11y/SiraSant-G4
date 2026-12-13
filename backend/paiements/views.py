@@ -7,8 +7,8 @@ from accounts.audit import enregistrer_action
 from accounts.models import JournalAction
 from accounts.permissions import caisse_requis
 from patients.models import Visite
-from .forms import TicketCreationForm
-from .models import Prestation, Ticket
+from .forms import PaiementEspecesForm, TicketCreationForm
+from .models import Paiement, Prestation, Ticket
 
 
 @login_required
@@ -20,6 +20,7 @@ def liste_tickets_view(request):
         "visite",
         "prestation",
         "cree_par",
+        "paiement",
     ).order_by("-date_creation", "-id")
 
     if requete:
@@ -94,10 +95,88 @@ def detail_ticket_view(request, ticket_id):
         Ticket.objects.select_related("patient", "visite", "prestation", "cree_par"),
         pk=ticket_id,
     )
+    paiement = getattr(ticket, "paiement", None)
     return render(
         request,
         "paiements/detail_ticket.html",
         {
             "ticket": ticket,
+            "paiement": paiement,
+        },
+    )
+
+
+@login_required
+@caisse_requis
+def payer_ticket_especes_view(request, ticket_id):
+    ticket = get_object_or_404(
+        Ticket.objects.select_related("patient", "visite", "prestation"),
+        pk=ticket_id,
+    )
+
+    if hasattr(ticket, "paiement") or ticket.statut == Ticket.Statut.PAYE:
+        messages.error(request, f"Le ticket {ticket.numero_ticket} est déjà payé.")
+        return redirect("paiements:detail_ticket", ticket_id=ticket.pk)
+
+    if ticket.statut == Ticket.Statut.ANNULE:
+        messages.error(request, f"Le ticket {ticket.numero_ticket} est annulé et ne peut pas être payé.")
+        return redirect("paiements:detail_ticket", ticket_id=ticket.pk)
+
+    if request.method == "POST":
+        form = PaiementEspecesForm(request.POST, ticket=ticket)
+        if form.is_valid():
+            paiement = form.save(commit=False)
+            paiement.ticket = ticket
+            paiement.mode_paiement = Paiement.ModePaiement.ESPECES
+            paiement.caissier = request.user
+            paiement.save()
+
+            enregistrer_action(
+                action=JournalAction.TypeAction.AUTRE,
+                utilisateur=request.user,
+                request=request,
+                cible=paiement.reference_recu,
+                details=(
+                    f"Paiement en espèces du ticket {ticket.numero_ticket} "
+                    f"(montant payé {paiement.montant_paye} FCFA, reçu {paiement.reference_recu})."
+                ),
+            )
+            messages.success(
+                request,
+                f"Paiement enregistré. Reçu {paiement.reference_recu} généré pour le ticket {ticket.numero_ticket}.",
+            )
+            return redirect("paiements:detail_recu", paiement_id=paiement.pk)
+    else:
+        form = PaiementEspecesForm(ticket=ticket)
+
+    return render(
+        request,
+        "paiements/payer_ticket_especes.html",
+        {
+            "ticket": ticket,
+            "form": form,
+        },
+    )
+
+
+@login_required
+@caisse_requis
+def detail_recu_view(request, paiement_id):
+    paiement = get_object_or_404(
+        Paiement.objects.select_related(
+            "ticket",
+            "ticket__patient",
+            "ticket__visite",
+            "ticket__prestation",
+            "caissier",
+        ),
+        pk=paiement_id,
+    )
+    return render(
+        request,
+        "paiements/detail_recu.html",
+        {
+            "paiement": paiement,
+            "ticket": paiement.ticket,
         },
     )

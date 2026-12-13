@@ -27,5 +27,14 @@
         <li><strong>Créé par :</strong> {{ ticket.cree_par|default:"-" }}</li>
         <li><strong>Date de création :</strong> {{ ticket.date_creation }}</li>
     </ul>
+
+    {% if paiement %}
+        <p>
+            <strong>Paiement enregistré :</strong> Reçu {{ paiement.reference_recu }} —
+            <a href="{% url 'paiements:detail_recu' paiement.pk %}">Voir le reçu</a>
+        </p>
+    {% elif ticket.statut == "EN_ATTENTE" %}
+        <p><a href="{% url 'paiements:payer_ticket_especes' ticket.pk %}">Encaisser en espèces</a></p>
+    {% endif %}
 </body>
 </html>
