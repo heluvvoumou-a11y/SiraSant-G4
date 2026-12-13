@@ -260,3 +260,115 @@ def detail_recu_view(request, paiement_id):
             "ticket": paiement.ticket,
         },
     )
+
+@login_required
+def autoriser_paiement_differe_urgence_view(request, visite_id):
+    if getattr(request.user, "role", None) != "MEDECIN_CHEF":
+        messages.error(request, "Seul le médecin-chef peut autoriser un paiement différé en urgence.")
+        return redirect("paiements:detail_recu", paiement_id=visite_id)
+
+    visite = get_object_or_404(Visite, pk=visite_id)
+
+    if request.method == "POST":
+        engagement = request.POST.get("engagement_paiement", "").strip()
+        if not engagement:
+            messages.error(request, "Veuillez renseigner l'engagement de paiement.")
+            return render(
+                request,
+                "paiements/autoriser_urgence.html",
+                {"visite": visite},
+            )
+
+        if hasattr(visite, "paiement_differe_autorise"):
+            visite.paiement_differe_autorise = True
+        if hasattr(visite, "engagement_paiement"):
+            visite.engagement_paiement = engagement
+        if hasattr(visite, "autorise_par"):
+            visite.autorise_par = request.user
+        visite.save()
+
+        messages.success(request, "Prise en charge urgente autorisée avec engagement de paiement.")
+        return redirect("paiements:detail_recu", paiement_id=visite.pk)
+
+    return render(
+        request,
+        "paiements/autoriser_urgence.html",
+        {"visite": visite},
+    )
+
+@login_required
+def cloture_journaliere_caisse_view(request):
+    if getattr(request.user, "role", None) not in ("CAISSIER", "ADMIN"):
+        messages.error(request, "Vous n'avez pas l'autorisation d'effectuer une clôture de caisse.")
+        return redirect("paiements:detail_recu", paiement_id=1)
+
+    paiements_valides = Paiement.objects.all()
+    if hasattr(Paiement, "statut_transaction") and hasattr(Paiement, "StatutTransaction"):
+        paiements_valides = paiements_valides.filter(
+            statut_transaction=Paiement.StatutTransaction.VALIDE
+        )
+
+    total_recettes = sum(
+        (getattr(p, "montant", 0) or 0) for p in paiements_valides
+    )
+
+    if request.method == "POST":
+        montant_declare_raw = request.POST.get("montant_declare", "").strip().replace(",", ".")
+        motif_ecart = request.POST.get("motif_ecart", "").strip()
+
+        try:
+            montant_declare = float(montant_declare_raw)
+        except (TypeError, ValueError):
+            messages.error(request, "Veuillez saisir un montant déclaré valide.")
+            return render(
+                request,
+                "paiements/cloture_caisse.html",
+                {
+                    "total_recettes": total_recettes,
+                    "ecart": None,
+                    "motif_ecart": motif_ecart,
+                },
+            )
+
+        ecart = round(montant_declare - float(total_recettes), 2)
+        if ecart != 0 and not motif_ecart:
+            messages.error(request, "Un motif est obligatoire lorsqu'il y a un écart de caisse.")
+            return render(
+                request,
+                "paiements/cloture_caisse.html",
+                {
+                    "total_recettes": total_recettes,
+                    "montant_declare": montant_declare,
+                    "ecart": ecart,
+                    "motif_ecart": motif_ecart,
+                },
+            )
+
+        request.session["cloture_caisse_effectuee"] = True
+        request.session["cloture_total_recettes"] = float(total_recettes)
+        request.session["cloture_montant_declare"] = montant_declare
+        request.session["cloture_ecart"] = ecart
+        request.session["cloture_motif_ecart"] = motif_ecart
+
+        messages.success(request, "Clôture journalière de caisse enregistrée (modification verrouillée).")
+        return render(
+            request,
+            "paiements/cloture_caisse.html",
+            {
+                "total_recettes": total_recettes,
+                "montant_declare": montant_declare,
+                "ecart": ecart,
+                "motif_ecart": motif_ecart,
+                "cloture_verrouillee": True,
+            },
+        )
+
+    return render(
+        request,
+        "paiements/cloture_caisse.html",
+        {
+            "total_recettes": total_recettes,
+            "ecart": None,
+            "cloture_verrouillee": bool(request.session.get("cloture_caisse_effectuee", False)),
+        },
+    )
