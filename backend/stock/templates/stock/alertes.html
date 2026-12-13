@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}Alertes Stock et Péremption{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+  <h2>Alertes Stock (Seuil minimal) &amp; Péremption (&lt; 60 jours)</h2>
+
+  <div class="mt-3">
+    <h4>Médicaments ayant atteint ou franchi le seuil d'alerte</h4>
+    {% if medicaments_alerte_seuil %}
+      <ul>
+        {% for med in medicaments_alerte_seuil %}
+          <li>
+            <strong>{{ med.code }} — {{ med.nom }}</strong> :
+            {{ med.quantite_stock }} {{ med.unite }} en stock (seuil : {{ med.seuil_alerte }})
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="text-muted">Aucun médicament n'a atteint son seuil d'alerte.</p>
+    {% endif %}
+  </div>
+
+  <div class="mt-4">
+    <h4>Lots approchant de la péremption (&lt; 60 jours, avant le {{ date_limite_60j }})</h4>
+    {% if lots_alerte_peremption %}
+      <ul>
+        {% for lot in lots_alerte_peremption %}
+          <li>
+            <strong>Lot {{ lot.numero_lot }}</strong> ({{ lot.medicament.code }} — {{ lot.medicament.nom }}) :
+            expire le {{ lot.date_peremption }} ({{ lot.jours_avant_peremption }} jour(s), qté : {{ lot.quantite }})
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="text-muted">Aucun lot à moins de 60 jours de sa péremption.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

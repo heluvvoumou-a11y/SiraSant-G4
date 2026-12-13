@@ -1,13 +1,17 @@
+from datetime import timedelta
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.db import models
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from accounts.audit import enregistrer_action
 from accounts.models import JournalAction
 from .forms import MedicamentForm, MouvementStockForm
-from .models import Medicament, MouvementStock
+from .models import LotMedicament, Medicament, MouvementStock
 from .permissions import gestion_stock_requis
 
 
@@ -146,5 +150,31 @@ def detail_medicament_view(request, medicament_id):
         {
             "medicament": medicament,
             "mouvements": mouvements,
+        },
+    )
+
+
+@login_required
+@gestion_stock_requis
+def alertes_stock_peremption_view(request):
+    aujourd_hui = timezone.localdate()
+    date_limite_60j = aujourd_hui + timedelta(days=60)
+
+    medicaments_alerte_seuil = Medicament.objects.filter(
+        actif=True,
+        quantite_stock__lte=models.F("seuil_alerte"),
+    )
+    lots_alerte_peremption = LotMedicament.objects.select_related("medicament").filter(
+        medicament__actif=True,
+        date_peremption__lt=date_limite_60j,
+    )
+
+    return render(
+        request,
+        "stock/alertes.html",
+        {
+            "medicaments_alerte_seuil": medicaments_alerte_seuil,
+            "lots_alerte_peremption": lots_alerte_peremption,
+            "date_limite_60j": date_limite_60j,
         },
     )
