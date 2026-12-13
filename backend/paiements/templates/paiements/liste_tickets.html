@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Tickets générés - SiraSanté</title>
+</head>
+<body>
+    <h1>Tickets de prestation</h1>
+
+    <p><a href="{% url 'paiements:creer_ticket' %}">+ Générer un ticket</a></p>
+
+    {% if messages %}
+        <ul>
+            {% for message in messages %}
+                <li>{{ message }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    <form method="get">
+        <label for="champ-recherche">Recherche :</label>
+        <input
+            id="champ-recherche"
+            type="text"
+            name="q"
+            value="{{ requete }}"
+            placeholder="N° ticket, dossier, nom, prestation"
+        >
+        <button type="submit">Filtrer</button>
+    </form>
+
+    <h2>Grille des tarifs appliqués</h2>
+    <table border="1" cellpadding="5" cellspacing="0">
+        <thead>
+            <tr>
+                <th>Code</th>
+                <th>Prestation</th>
+                <th>Service</th>
+                <th>Tarif (FCFA)</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for prestation in prestations %}
+                <tr>
+                    <td>{{ prestation.code }}</td>
+                    <td>{{ prestation.libelle }}</td>
+                    <td>{{ prestation.get_service_display|default:"-" }}</td>
+                    <td>{{ prestation.tarif }}</td>
+                </tr>
+            {% empty %}
+                <tr>
+                    <td colspan="4">Aucune prestation active.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2>Liste des tickets</h2>
+    {% if tickets %}
+        <table border="1" cellpadding="5" cellspacing="0">
+            <thead>
+                <tr>
+                    <th>N° Ticket</th>
+                    <th>Patient</th>
+                    <th>Visite</th>
+                    <th>Prestation</th>
+                    <th>Montant (FCFA)</th>
+                    <th>Statut</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ticket in tickets %}
+                    <tr>
+                        <td>{{ ticket.numero_ticket }}</td>
+                        <td>{{ ticket.patient }}</td>
+                        <td>Visite #{{ ticket.visite.pk }}</td>
+                        <td>{{ ticket.prestation.libelle }}</td>
+                        <td>{{ ticket.montant }}</td>
+                        <td>{{ ticket.get_statut_display }}</td>
+                        <td><a href="{% url 'paiements:detail_ticket' ticket.pk %}">Détail</a></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p>Aucun ticket généré pour le moment.</p>
+    {% endif %}
+</body>
+</html>
