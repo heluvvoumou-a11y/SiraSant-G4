@@ -8,4 +8,6 @@ urlpatterns = [
     path("tickets/nouveau/", views.creer_ticket_view, name="creer_ticket"),
     path("visites/<int:visite_id>/ticket/", views.creer_ticket_view, name="creer_ticket_visite"),
     path("tickets/<int:ticket_id>/", views.detail_ticket_view, name="detail_ticket"),
+    path("tickets/<int:ticket_id>/payer-especes/", views.payer_ticket_especes_view, name="payer_ticket_especes"),
+    path("recus/<int:paiement_id>/", views.detail_recu_view, name="detail_recu"),
 ]

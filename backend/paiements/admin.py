@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Prestation, SequenceTicket, Ticket
+from .models import Paiement, Prestation, SequenceRecu, SequenceTicket, Ticket
 
 
 @admin.register(Prestation)
@@ -17,6 +17,19 @@ class TicketAdmin(admin.ModelAdmin):
     readonly_fields = ("numero_ticket", "montant", "date_creation")
 
 
+@admin.register(Paiement)
+class PaiementAdmin(admin.ModelAdmin):
+    list_display = ("reference_recu", "ticket", "mode_paiement", "montant_paye", "caissier", "date_paiement")
+    list_filter = ("mode_paiement", "date_paiement")
+    search_fields = ("reference_recu", "ticket__numero_ticket", "ticket__patient__numero_dossier")
+    readonly_fields = ("reference_recu",)
+
+
 @admin.register(SequenceTicket)
 class SequenceTicketAdmin(admin.ModelAdmin):
+    list_display = ("prefixe", "annee", "dernier_numero")
+
+
+@admin.register(SequenceRecu)
+class SequenceRecuAdmin(admin.ModelAdmin):
     list_display = ("prefixe", "annee", "dernier_numero")
