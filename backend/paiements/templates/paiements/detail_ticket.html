@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Ticket {{ ticket.numero_ticket }} - SiraSanté</title>
+</head>
+<body>
+    <h1>Ticket {{ ticket.numero_ticket }}</h1>
+
+    <p><a href="{% url 'paiements:liste_tickets' %}">← Retour à la liste des tickets</a></p>
+
+    {% if messages %}
+        <ul>
+            {% for message in messages %}
+                <li>{{ message }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    <ul>
+        <li><strong>Numéro de ticket :</strong> {{ ticket.numero_ticket }}</li>
+        <li><strong>Patient :</strong> {{ ticket.patient }}</li>
+        <li><strong>Visite associée :</strong> Visite #{{ ticket.visite.pk }} ({{ ticket.visite.get_service_display }})</li>
+        <li><strong>Prestation :</strong> {{ ticket.prestation.code }} — {{ ticket.prestation.libelle }}</li>
+        <li><strong>Montant appliqué :</strong> {{ ticket.montant }} FCFA</li>
+        <li><strong>Statut :</strong> {{ ticket.get_statut_display }}</li>
+        <li><strong>Créé par :</strong> {{ ticket.cree_par|default:"-" }}</li>
+        <li><strong>Date de création :</strong> {{ ticket.date_creation }}</li>
+    </ul>
+</body>
+</html>
