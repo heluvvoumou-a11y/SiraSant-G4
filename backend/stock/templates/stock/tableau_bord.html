@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Stock de médicaments - SiraSanté</title>
+</head>
+<body>
+    <h1>Gestion du stock de médicaments</h1>
+
+    <p>
+        <a href="{% url 'stock:creer_medicament' %}">+ Nouveau médicament</a> |
+        <a href="{% url 'stock:entree_stock' %}">+ Entrée de stock</a> |
+        <a href="{% url 'stock:sortie_stock' %}">- Sortie / Délivrance</a>
+    </p>
+
+    {% if messages %}
+        <ul>
+            {% for message in messages %}
+                <li>{{ message }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    <form method="get">
+        <label for="champ-recherche">Recherche :</label>
+        <input
+            id="champ-recherche"
+            type="text"
+            name="q"
+            value="{{ requete }}"
+            placeholder="Code ou nom médicament"
+        >
+        <button type="submit">Rechercher</button>
+    </form>
+
+    <h2>État du stock</h2>
+    <table border="1" cellpadding="5" cellspacing="0">
+        <thead>
+            <tr>
+                <th>Code</th>
+                <th>Médicament</th>
+                <th>Quantité disponible</th>
+                <th>Seuil alerte</th>
+                <th>Statut</th>
+                <th>Détail</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for med in medicaments %}
+                <tr>
+                    <td>{{ med.code }}</td>
+                    <td>{{ med.nom }}</td>
+                    <td>{{ med.quantite_stock }} {{ med.unite }}</td>
+                    <td>{{ med.seuil_alerte }} {{ med.unite }}</td>
+                    <td>{% if med.est_en_alerte %}Stock faible{% else %}OK{% endif %}</td>
+                    <td><a href="{% url 'stock:detail_medicament' med.pk %}">Historique</a></td>
+                </tr>
+            {% empty %}
+                <tr>
+                    <td colspan="6">Aucun médicament enregistré.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2>Derniers mouvements</h2>
+    <table border="1" cellpadding="5" cellspacing="0">
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Type</th>
+                <th>Médicament</th>
+                <th>Quantité</th>
+                <th>Avant</th>
+                <th>Après</th>
+                <th>Patient</th>
+                <th>Par</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for mvt in mouvements %}
+                <tr>
+                    <td>{{ mvt.date_mouvement }}</td>
+                    <td>{{ mvt.get_type_mouvement_display }}</td>
+                    <td>{{ mvt.medicament.nom }}</td>
+                    <td>{{ mvt.quantite }}</td>
+                    <td>{{ mvt.quantite_avant }}</td>
+                    <td>{{ mvt.quantite_apres }}</td>
+                    <td>{{ mvt.patient|default:"-" }}</td>
+                    <td>{{ mvt.effectue_par }}</td>
+                </tr>
+            {% empty %}
+                <tr>
+                    <td colspan="8">Aucun mouvement enregistré.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</body>
+</html>

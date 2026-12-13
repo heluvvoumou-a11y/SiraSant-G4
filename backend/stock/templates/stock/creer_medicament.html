@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Nouveau médicament - SiraSanté</title>
+</head>
+<body>
+    <h1>Ajouter un médicament</h1>
+    <p><a href="{% url 'stock:tableau_bord' %}">← Retour au stock</a></p>
+
+    <form method="post">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for field in form %}
+            <div>
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {{ field.errors }}
+            </div>
+        {% endfor %}
+        <button type="submit">Enregistrer le médicament</button>
+    </form>
+</body>
+</html>
