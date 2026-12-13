@@ -1,12 +1,11 @@
 import re
+from datetime import timedelta
 from django.conf import settings
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
-from datetime import timedelta
 
 
 DOSSIER_REGEX = re.compile(r"^BKD-\d{4}-\d{5,}$")
-
 
 
 class SequenceDossier(models.Model):
@@ -128,11 +127,6 @@ class Patient(models.Model):
         return super().save(*args, **kwargs)
 
 
-
-
-
-
-
 class Visite(models.Model):
 
     class Service(models.TextChoices):
@@ -169,6 +163,10 @@ class Visite(models.Model):
         default=Statut.EN_ATTENTE,
         verbose_name="Statut",
     )
+    est_payee = models.BooleanField(
+        default=False,
+        verbose_name="Visite payée",
+    )
     agent_accueil = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -184,7 +182,12 @@ class Visite(models.Model):
         verbose_name_plural = "Visites"
 
     def __str__(self):
-        return f"Visite #{self.pk} - {self.patient.numero_dossier} ({self.get_service_display()})"
+        etat_paiement = "Payée" if self.est_payee else ("Urgence" if self.service == self.Service.URGENCE else "Non payée")
+        return f"Visite #{self.pk} - {self.patient.numero_dossier} ({self.get_service_display()} - {etat_paiement})"
+
+    @property
+    def est_autorisee_consultation(self):
+        return bool(self.est_payee or self.service == self.Service.URGENCE)
 
 
 class RendezVousCPN(models.Model):
@@ -244,6 +247,11 @@ class RendezVousCPN(models.Model):
         auto_now_add=True,
         verbose_name="Date de création",
     )
+    date_reelle = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name="Date réelle du rendez-vous",
+    )
 
     class Meta:
         ordering = ["-date_prevue", "-id"]
@@ -263,11 +271,6 @@ class RendezVousCPN(models.Model):
         if self.date_prevue and not self.prochaine_date_proposee:
             self.prochaine_date_proposee = self.proposer_prochaine_date(self.date_prevue)
         return super().save(*args, **kwargs)
-    date_reelle = models.DateField(
-        null=True,
-        blank=True,
-        verbose_name="Date réelle du rendez-vous",
-    )
 
     @property
     def statut_suivi(self):
@@ -289,6 +292,7 @@ class RendezVousCPN(models.Model):
             "PLANIFIE": "Planifié",
         }
         return libelles.get(self.statut_suivi, self.statut_suivi)
+
 
 class Consultation(models.Model):
 
@@ -314,7 +318,33 @@ class Consultation(models.Model):
         max_length=255,
         verbose_name="Motif de consultation",
     )
+    poids = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="Poids (kg)",
+    )
+    temperature = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        verbose_name="Température (°C)",
+    )
+    tension = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        verbose_name="Tension artérielle",
+    )
+    exception_urgence = models.BooleanField(
+        default=False,
+        verbose_name="Exception d'urgence (dispense de paiement préalable)",
+    )
     diagnostic = models.TextField(
+        blank=True,
+        default="",
         verbose_name="Diagnostic",
     )
     traitement = models.TextField(
@@ -398,4 +428,3 @@ class AvenantConsultation(models.Model):
 
     def __str__(self):
         return f"Avenant #{self.pk} sur Consultation #{self.consultation_originale_id}"
-  
