@@ -15,6 +15,18 @@ from .models import LotMedicament, Medicament, MouvementStock
 from .permissions import gestion_stock_requis
 
 
+def obtenir_lots_fefo(medicament):
+    """
+    Retourne les lots disponibles et non périmés,
+    du plus proche au plus éloigné de leur date de péremption.
+    """
+    return LotMedicament.objects.filter(
+        medicament=medicament,
+        quantite__gt=0,
+        date_peremption__gte=timezone.localdate(),
+    ).order_by("date_peremption", "id")
+
+
 @login_required
 @gestion_stock_requis
 def tableau_bord_stock_view(request):
@@ -78,16 +90,21 @@ def creer_medicament_view(request):
 def _traiter_mouvement_stock(request, type_mouvement):
     if request.method == "POST":
         form = MouvementStockForm(request.POST, type_mouvement=type_mouvement)
+
         if form.is_valid():
             mouvement = form.save(commit=False)
             mouvement.type_mouvement = type_mouvement
             mouvement.effectue_par = request.user
+
             try:
                 mouvement.save()
             except ValidationError as exc:
                 for champ, erreurs in exc.message_dict.items():
                     for erreur in erreurs:
-                        form.add_error(None if champ == "__all__" else champ, erreur)
+                        form.add_error(
+                            None if champ == "__all__" else champ,
+                            erreur,
+                        )
             else:
                 enregistrer_action(
                     action=JournalAction.TypeAction.AUTRE,
@@ -100,10 +117,12 @@ def _traiter_mouvement_stock(request, type_mouvement):
                         f"(stock : {mouvement.quantite_avant} -> {mouvement.quantite_apres})."
                     ),
                 )
+
                 messages.success(
                     request,
-                    f"{mouvement.get_type_mouvement_display()} enregistrée pour {mouvement.medicament.nom}. "
-                    f"Nouveau stock : {mouvement.quantite_apres} {mouvement.medicament.unite}.",
+                    f"{mouvement.get_type_mouvement_display()} enregistrée pour "
+                    f"{mouvement.medicament.nom}. Nouveau stock : "
+                    f"{mouvement.quantite_apres} {mouvement.medicament.unite}.",
                 )
                 return redirect("stock:tableau_bord")
     else:
@@ -114,6 +133,28 @@ def _traiter_mouvement_stock(request, type_mouvement):
         if type_mouvement == MouvementStock.TypeMouvement.ENTREE
         else "Enregistrer une sortie / délivrance de médicament"
     )
+
+    lots_fefo = LotMedicament.objects.none()
+
+    if type_mouvement == MouvementStock.TypeMouvement.SORTIE:
+        medicament_selectionne = None
+
+        if request.method == "POST":
+            medicament_selectionne = form.cleaned_data.get("medicament")
+        else:
+            medicament_id = request.GET.get("medicament")
+
+            if medicament_id:
+                try:
+                    medicament_selectionne = Medicament.objects.filter(
+                        pk=int(medicament_id)
+                    ).first()
+                except (TypeError, ValueError):
+                    medicament_selectionne = None
+
+        if medicament_selectionne:
+            lots_fefo = obtenir_lots_fefo(medicament_selectionne)
+
     return render(
         request,
         "stock/mouvement_form.html",
@@ -121,6 +162,7 @@ def _traiter_mouvement_stock(request, type_mouvement):
             "form": form,
             "titre": titre,
             "type_mouvement": type_mouvement,
+            "lots_fefo": lots_fefo,
         },
     )
 
@@ -128,22 +170,31 @@ def _traiter_mouvement_stock(request, type_mouvement):
 @login_required
 @gestion_stock_requis
 def entree_stock_view(request):
-    return _traiter_mouvement_stock(request, MouvementStock.TypeMouvement.ENTREE)
+    return _traiter_mouvement_stock(
+        request,
+        MouvementStock.TypeMouvement.ENTREE,
+    )
 
 
 @login_required
 @gestion_stock_requis
 def sortie_stock_view(request):
-    return _traiter_mouvement_stock(request, MouvementStock.TypeMouvement.SORTIE)
+    return _traiter_mouvement_stock(
+        request,
+        MouvementStock.TypeMouvement.SORTIE,
+    )
 
 
 @login_required
 @gestion_stock_requis
 def detail_medicament_view(request, medicament_id):
     medicament = get_object_or_404(Medicament, pk=medicament_id)
-    mouvements = medicament.mouvements.select_related("patient", "effectue_par").order_by(
-        "-date_mouvement", "-id"
-    )
+
+    mouvements = medicament.mouvements.select_related(
+        "patient",
+        "effectue_par",
+    ).order_by("-date_mouvement", "-id")
+
     return render(
         request,
         "stock/detail_medicament.html",
@@ -164,7 +215,10 @@ def alertes_stock_peremption_view(request):
         actif=True,
         quantite_stock__lte=models.F("seuil_alerte"),
     )
-    lots_alerte_peremption = LotMedicament.objects.select_related("medicament").filter(
+
+    lots_alerte_peremption = LotMedicament.objects.select_related(
+        "medicament"
+    ).filter(
         medicament__actif=True,
         date_peremption__lt=date_limite_60j,
     )

@@ -6,7 +6,12 @@
 </head>
 <body>
     <h1>{{ titre }}</h1>
-    <p><a href="{% url 'stock:tableau_bord' %}">← Retour au stock</a></p>
+
+    <p>
+        <a href="{% url 'stock:tableau_bord' %}">
+            ← Retour au stock
+        </a>
+    </p>
 
     {% if messages %}
         <ul>
@@ -19,16 +24,63 @@
     <form method="post">
         {% csrf_token %}
         {{ form.non_field_errors }}
+
         {% for field in form %}
             <div>
                 {% if not field.is_hidden %}
-                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    <label for="{{ field.id_for_label }}">
+                        {{ field.label }}
+                    </label>
                 {% endif %}
+
                 {{ field }}
                 {{ field.errors }}
             </div>
         {% endfor %}
+
         <button type="submit">Valider le mouvement</button>
     </form>
+
+    {% if type_mouvement == "SORTIE" and lots_fefo %}
+        <hr>
+
+        <h2>Lots proposés selon la règle FEFO</h2>
+        <p>
+            Le système propose d'utiliser en priorité le lot
+            dont la date de péremption est la plus proche.
+        </p>
+
+        <table border="1" cellpadding="8">
+            <thead>
+                <tr>
+                    <th>Priorité</th>
+                    <th>Numéro du lot</th>
+                    <th>Quantité disponible</th>
+                    <th>Date de péremption</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for lot in lots_fefo %}
+                    <tr>
+                        <td>
+                            {% if forloop.first %}
+                                <strong>Priorité 1 - À délivrer en premier</strong>
+                            {% else %}
+                                {{ forloop.counter }}
+                            {% endif %}
+                        </td>
+                        <td>{{ lot.numero_lot }}</td>
+                        <td>{{ lot.quantite }}</td>
+                        <td>{{ lot.date_peremption|date:"d/m/Y" }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+    {% elif type_mouvement == "SORTIE" %}
+        <p>Aucun lot disponible et non périmé pour ce médicament.</p>
+    {% endif %}
+
 </body>
 </html>
