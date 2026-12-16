@@ -5,7 +5,9 @@ import '../models/utilisateur.dart';
 import '../services/dashboard_service.dart';
 import 'consultations_screen.dart';
 import 'module_placeholder_screen.dart';
+import 'paiements_screen.dart';
 import 'patients_screen.dart';
+import 'stock_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final UtilisateurSession session;
@@ -260,6 +262,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         icone: Icons.payments,
         couleur: Colors.teal.shade800,
         autorise: role.peutEncaisser,
+        ecranDestination: PaiementsScreen(session: widget.session),
       ),
       _ItemModule(
         titre: 'Stock médicaments',
@@ -267,6 +270,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         icone: Icons.medication,
         couleur: Colors.indigo.shade700,
         autorise: role.peutGererStock,
+        ecranDestination: StockScreen(session: widget.session),
       ),
     ];
 
