@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'core/theme.dart';
 import 'models/utilisateur.dart';
+import 'screens/login_screen.dart';
 import 'services/session_service.dart';
 
 void main() {
@@ -17,19 +18,19 @@ class SiraSanteApp extends StatelessWidget {
       title: 'SiraSanté',
       debugShowCheckedModeBanner: false,
       theme: SiraSanteTheme.lightTheme,
-      home: const DemarrageEcran(),
+      home: const EcranRacine(),
     );
   }
 }
 
-class DemarrageEcran extends StatefulWidget {
-  const DemarrageEcran({super.key});
+class EcranRacine extends StatefulWidget {
+  const EcranRacine({super.key});
 
   @override
-  State<DemarrageEcran> createState() => _DemarrageEcranState();
+  State<EcranRacine> createState() => _EcranRacineState();
 }
 
-class _DemarrageEcranState extends State<DemarrageEcran> {
+class _EcranRacineState extends State<EcranRacine> {
   final SessionService _sessionService = SessionService();
   UtilisateurSession? _session;
   bool _chargement = true;
@@ -37,15 +38,29 @@ class _DemarrageEcranState extends State<DemarrageEcran> {
   @override
   void initState() {
     super.initState();
-    _verifierSession();
+    _chargerSessionInitiale();
   }
 
-  Future<void> _verifierSession() async {
+  Future<void> _chargerSessionInitiale() async {
     final session = await _sessionService.chargerSession();
     if (!mounted) return;
     setState(() {
       _session = session;
       _chargement = false;
+    });
+  }
+
+  void _onConnexion(UtilisateurSession session) {
+    setState(() {
+      _session = session;
+    });
+  }
+
+  Future<void> _onDeconnexion() async {
+    await _sessionService.effacerSession();
+    if (!mounted) return;
+    setState(() {
+      _session = null;
     });
   }
 
@@ -57,27 +72,40 @@ class _DemarrageEcranState extends State<DemarrageEcran> {
       );
     }
 
+    if (_session == null) {
+      return LoginScreen(onConnexionReussie: _onConnexion);
+    }
+
     return Scaffold(
-      appBar: AppBar(title: const Text('SiraSanté')),
+      appBar: AppBar(
+        title: const Text('SiraSanté — Session active'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'Déconnexion',
+            onPressed: _onDeconnexion,
+          ),
+        ],
+      ),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.health_and_safety, size: 64, color: SiraSanteTheme.primaire),
-              const SizedBox(height: 16),
-              const Text(
-                'SiraSanté — Gestion de Centre de Santé',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
+              const Icon(Icons.verified_user, size: 56, color: SiraSanteTheme.succes),
+              const SizedBox(height: 12),
               Text(
-                _session != null
-                    ? 'Session active : ${_session!.nomComplet} (${_session!.role.libelle})'
-                    : 'Socle initialisé — Écran de connexion à venir à l\'étape suivante.',
-                textAlign: TextAlign.center,
+                'Connecté : ${_session!.nomComplet}',
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              Text('Rôle : ${_session!.role.libelle}'),
+              const SizedBox(height: 20),
+              OutlinedButton.icon(
+                onPressed: _onDeconnexion,
+                icon: const Icon(Icons.logout),
+                label: const Text('Se déconnecter'),
               ),
             ],
           ),
