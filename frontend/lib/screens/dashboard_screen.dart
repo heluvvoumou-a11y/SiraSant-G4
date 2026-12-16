@@ -3,6 +3,7 @@ import '../core/theme.dart';
 import '../models/dashboard_stats.dart';
 import '../models/utilisateur.dart';
 import '../services/dashboard_service.dart';
+import 'consultations_screen.dart';
 import 'module_placeholder_screen.dart';
 import 'patients_screen.dart';
 
@@ -251,6 +252,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         icone: Icons.medical_services_outlined,
         couleur: SiraSanteTheme.secondaire,
         autorise: role.peutConsulter,
+        ecranDestination: ConsultationsScreen(session: widget.session),
       ),
       _ItemModule(
         titre: 'Paiements',
