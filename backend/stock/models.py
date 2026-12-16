@@ -145,10 +145,14 @@ class MouvementStock(models.Model):
 
     def save(self, *args, **kwargs):
         if self.pk is not None:
-            raise ValidationError("Un mouvement de stock déjà enregistré ne peut pas être modifié.")
+            raise ValidationError(
+                "Un mouvement de stock déjà enregistré ne peut pas être modifié."
+            )
 
         with transaction.atomic():
-            medicament_verrouille = Medicament.objects.select_for_update().get(pk=self.medicament_id)
+            medicament_verrouille = Medicament.objects.select_for_update().get(
+                pk=self.medicament_id
+            )
             self.medicament = medicament_verrouille
             self.clean()
 
@@ -157,21 +161,69 @@ class MouvementStock(models.Model):
 
             if self.type_mouvement == self.TypeMouvement.ENTREE:
                 nouveau_stock = stock_actuel + self.quantite
+
             elif self.type_mouvement == self.TypeMouvement.SORTIE:
                 if self.quantite > stock_actuel:
-                    raise ValidationError(
-                        {
-                            "quantite": (
-                                f"Stock insuffisant pour {medicament_verrouille.nom} : "
-                                f"disponible {stock_actuel}, demandé {self.quantite}."
-                            )
-                        }
+                    raise ValidationError({
+                        "quantite": (
+                            f"Stock insuffisant pour {medicament_verrouille.nom} : "
+                            f"disponible {stock_actuel}, demandé {self.quantite}."
+                        )
+                    })
+
+                # Vérifier si ce médicament possède des lots enregistrés.
+                lots_existants = LotMedicament.objects.filter(
+                    medicament=medicament_verrouille
+                ).exists()
+
+                if lots_existants:
+                    # Sélectionner les lots disponibles dans l'ordre FEFO.
+                    lots = list(
+                        LotMedicament.objects.select_for_update().filter(
+                            medicament=medicament_verrouille,
+                            quantite__gt=0,
+                            date_peremption__gte=timezone.localdate(),
+                        ).order_by("date_peremption", "id")
                     )
+
+                    quantite_disponible = sum(lot.quantite for lot in lots)
+
+                    if quantite_disponible < self.quantite:
+                        raise ValidationError({
+                            "quantite": (
+                                "Quantité insuffisante dans les lots non périmés. "
+                                f"Disponible : {quantite_disponible}, "
+                                f"demandé : {self.quantite}."
+                            )
+                        })
+
+                    # Retirer les quantités en commençant par le lot
+                    # dont la date de péremption est la plus proche.
+                    reste_a_sortir = self.quantite
+
+                    for lot in lots:
+                        if reste_a_sortir <= 0:
+                            break
+
+                        quantite_a_retirer = min(
+                            lot.quantite,
+                            reste_a_sortir,
+                        )
+
+                        lot.quantite -= quantite_a_retirer
+                        lot.save(update_fields=["quantite"])
+
+                        reste_a_sortir -= quantite_a_retirer
+
                 nouveau_stock = stock_actuel - self.quantite
+
             else:
-                raise ValidationError({"type_mouvement": "Type de mouvement invalide."})
+                raise ValidationError({
+                    "type_mouvement": "Type de mouvement invalide."
+                })
 
             self.quantite_apres = nouveau_stock
+
             medicament_verrouille.quantite_stock = nouveau_stock
             medicament_verrouille.save(update_fields=["quantite_stock"])
 
