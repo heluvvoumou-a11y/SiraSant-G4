@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'core/theme.dart';
 import 'models/utilisateur.dart';
+import 'screens/dashboard_screen.dart';
 import 'screens/login_screen.dart';
 import 'services/session_service.dart';
 
@@ -76,41 +77,9 @@ class _EcranRacineState extends State<EcranRacine> {
       return LoginScreen(onConnexionReussie: _onConnexion);
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('SiraSanté — Session active'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: 'Déconnexion',
-            onPressed: _onDeconnexion,
-          ),
-        ],
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.verified_user, size: 56, color: SiraSanteTheme.succes),
-              const SizedBox(height: 12),
-              Text(
-                'Connecté : ${_session!.nomComplet}',
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 6),
-              Text('Rôle : ${_session!.role.libelle}'),
-              const SizedBox(height: 20),
-              OutlinedButton.icon(
-                onPressed: _onDeconnexion,
-                icon: const Icon(Icons.logout),
-                label: const Text('Se déconnecter'),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return DashboardScreen(
+      session: _session!,
+      onDeconnexion: _onDeconnexion,
     );
   }
 }
