@@ -4,6 +4,7 @@ import '../models/dashboard_stats.dart';
 import '../models/utilisateur.dart';
 import '../services/dashboard_service.dart';
 import 'module_placeholder_screen.dart';
+import 'patients_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final UtilisateurSession session;
@@ -35,13 +36,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  void _ouvrirModule({
-    required String titre,
-    required String description,
-    required IconData icone,
-    required bool autorise,
-  }) {
-    if (!autorise) {
+  void _ouvrirModule(_ItemModule module) {
+    if (!module.autorise) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: SiraSanteTheme.alerte,
@@ -53,15 +49,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return;
     }
 
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ModuleEnConstructionScreen(
-          titre: titre,
-          description: description,
-          icone: icone,
-        ),
-      ),
-    );
+    final Widget destination =
+        module.ecranDestination ??
+        ModuleEnConstructionScreen(
+          titre: module.titre,
+          description: module.sousTitre,
+          icone: module.icone,
+        );
+
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => destination));
   }
 
   @override
@@ -247,6 +243,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         icone: Icons.folder_shared,
         couleur: SiraSanteTheme.primaire,
         autorise: true,
+        ecranDestination: PatientsScreen(session: widget.session),
       ),
       _ItemModule(
         titre: 'Consultations',
@@ -300,12 +297,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   mod.autorise ? Icons.chevron_right : Icons.lock_outline,
                   color: mod.autorise ? mod.couleur : Colors.grey,
                 ),
-                onTap: () => _ouvrirModule(
-                  titre: mod.titre,
-                  description: mod.sousTitre,
-                  icone: mod.icone,
-                  autorise: mod.autorise,
-                ),
+                onTap: () => _ouvrirModule(mod),
               ),
             ),
           )
@@ -334,6 +326,7 @@ class _ItemModule {
   final IconData icone;
   final Color couleur;
   final bool autorise;
+  final Widget? ecranDestination;
 
   const _ItemModule({
     required this.titre,
@@ -341,5 +334,6 @@ class _ItemModule {
     required this.icone,
     required this.couleur,
     required this.autorise,
+    this.ecranDestination,
   });
 }
