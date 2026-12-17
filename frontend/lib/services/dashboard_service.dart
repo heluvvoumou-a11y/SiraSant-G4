@@ -11,7 +11,7 @@ class DashboardService {
       final headers = <String, String>{
         'Content-Type': 'application/json',
         if (session.token != null && !session.token!.startsWith('local-session-'))
-          'Authorization': 'Bearer ${session.token}',
+          'Authorization': 'Token ${session.token}',
       };
 
       final reponse = await http.get(uri, headers: headers).timeout(ApiConfig.timeout);

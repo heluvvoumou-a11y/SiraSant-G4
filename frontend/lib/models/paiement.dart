@@ -82,8 +82,14 @@ class TicketPaiement {
   }
 
   static int _toInt(dynamic val, int defaut) {
-    if (val is int) return val;
-    if (val is num) return val.toInt();
-    return int.tryParse(val?.toString() ?? '') ?? defaut;
+  if (val is int) return val;
+
+  if (val is num) return val.toInt();
+
+  if (val is String) {
+    return double.tryParse(val)?.toInt() ?? defaut;
   }
+
+  return defaut;
+}
 }

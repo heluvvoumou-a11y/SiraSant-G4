@@ -1,116 +1,142 @@
 import 'dart:convert';
+
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
+
 import '../core/api_config.dart';
 import '../models/paiement.dart';
 import '../models/utilisateur.dart';
 
 class PaiementService {
-  static const String _cleTicketsLocaux = 'sirasante_tickets_paiements';
-
-  static const List<TicketPaiement> _ticketsDemo = [
-    TicketPaiement(
-      id: '1',
-      numeroTicket: 'TCK-2026-0001',
-      patientNom: 'Aminata Diallo',
-      prestation: 'Consultation générale',
-      montantFcfa: 2500,
-      statut: 'EN_ATTENTE',
-    ),
-    TicketPaiement(
-      id: '2',
-      numeroTicket: 'TCK-2026-0002',
-      patientNom: 'Moussa Traoré',
-      prestation: 'Soins infirmiers',
-      montantFcfa: 4000,
-      statut: 'PAYE',
-      modePaiement: 'ESPECES',
-      referencePaiement: 'REC-2026-00001',
-    ),
-    TicketPaiement(
-      id: '3',
-      numeroTicket: 'TCK-2026-0003',
-      patientNom: 'Fatoumata Coulibaly',
-      prestation: 'Consultation prénatale',
-      montantFcfa: 3500,
-      statut: 'EN_ATTENTE',
-    ),
-  ];
-
   Map<String, String> _headers(UtilisateurSession session) {
+    final token = session.token;
+
+    if (token == null ||
+        token.isEmpty ||
+        token.startsWith('local-session-')) {
+      throw Exception(
+        'Session invalide. Veuillez vous reconnecter.',
+      );
+    }
+
     return {
       'Content-Type': 'application/json',
-      if (session.token != null && !session.token!.startsWith('local-session-'))
-        'Authorization': 'Bearer ${session.token}',
+      'Authorization': 'Token $token',
     };
   }
 
-  List<Map<String, dynamic>> _extraireMaps(dynamic source) {
-    if (source is! List) return [];
-    return source
-        .whereType<Map>()
-        .map((item) => Map<String, dynamic>.from(item))
-        .toList();
+  String _url(String chemin) {
+    final base = ApiConfig.baseUrl.replaceAll(RegExp(r'/$'), '');
+    return '$base$chemin';
+  }
+
+  dynamic _decoder(http.Response response) {
+    dynamic data;
+
+    try {
+      data = jsonDecode(response.body);
+    } catch (_) {
+      data = response.body;
+    }
+
+    if (response.statusCode < 200 ||
+        response.statusCode >= 300) {
+      String message;
+
+      if (data is Map<String, dynamic>) {
+        message = data.entries.map((entry) {
+          return '${entry.key}: ${entry.value}';
+        }).join('\n');
+      } else {
+        message = data.toString();
+      }
+
+      throw Exception(
+        message.isEmpty
+            ? 'Erreur serveur (${response.statusCode}).'
+            : message,
+      );
+    }
+
+    return data;
   }
 
   Future<List<TicketPaiement>> chargerTickets(
     UtilisateurSession session,
   ) async {
-    try {
-      final uri = Uri.parse('${ApiConfig.baseUrl}/paiements/tickets/');
-      final reponse = await http
-          .get(uri, headers: _headers(session))
-          .timeout(ApiConfig.timeout);
+    final response = await http
+        .get(
+          Uri.parse(_url('/paiements/tickets/')),
+          headers: _headers(session),
+        )
+        .timeout(ApiConfig.timeout);
 
-      if (reponse.statusCode == 200) {
-        final decoded = jsonDecode(reponse.body);
-        final listeBrute = decoded is List
-            ? decoded
-            : (decoded is Map && decoded['results'] is List
-                  ? decoded['results'] as List
-                  : <dynamic>[]);
+    final data = _decoder(response);
 
-        final liste = _extraireMaps(
-          listeBrute,
-        ).map(TicketPaiement.fromJson).toList();
-        await _sauvegarderLocaux(liste);
-        return liste;
-      }
-    } catch (_) {
-      // Fallback cache local / démo
+    if (data is! List) {
+      throw Exception('Format de tickets invalide.');
     }
 
-    return _chargerLocaux();
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map((json) {
+          return TicketPaiement.fromJson({
+            ...json,
+            'montant': json['montant_fcfa'],
+            'reference_paiement':
+                json['reference_recu'] ??
+                json['reference_transaction'],
+          });
+        })
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> chargerOptions(
+    UtilisateurSession session,
+  ) async {
+    final response = await http
+        .get(
+          Uri.parse(_url('/paiements/options/')),
+          headers: _headers(session),
+        )
+        .timeout(ApiConfig.timeout);
+
+    final data = _decoder(response);
+
+    if (data is! Map<String, dynamic>) {
+      throw Exception('Format des options invalide.');
+    }
+
+    return data;
   }
 
   Future<TicketPaiement> creerTicket({
     required UtilisateurSession session,
-    required String patientNom,
-    required String prestation,
-    required int montantFcfa,
+    required int patientId,
+    required int visiteId,
+    required int prestationId,
   }) async {
-    if (montantFcfa <= 0) {
-      throw Exception('Le montant doit être supérieur à 0 FCFA.');
+    final response = await http
+        .post(
+          Uri.parse(_url('/paiements/tickets/')),
+          headers: _headers(session),
+          body: jsonEncode({
+            'patient': patientId,
+            'visite': visiteId,
+            'prestation': prestationId,
+          }),
+        )
+        .timeout(ApiConfig.timeout);
+
+    final data = _decoder(response);
+
+    if (data is! Map<String, dynamic>) {
+      throw Exception('Réponse de création de ticket invalide.');
     }
 
-    final maintenant = DateTime.now();
-    final suffixe = (maintenant.millisecondsSinceEpoch % 10000)
-        .toString()
-        .padLeft(4, '0');
-
-    final nouveauTicket = TicketPaiement(
-      id: 'tck-${maintenant.millisecondsSinceEpoch}',
-      numeroTicket: 'TCK-${maintenant.year}-$suffixe',
-      patientNom: patientNom.trim(),
-      prestation: prestation.trim(),
-      montantFcfa: montantFcfa,
-      statut: 'EN_ATTENTE',
-      synchronise: false,
-    );
-
-    final actuels = await _chargerLocaux();
-    await _sauvegarderLocaux([nouveauTicket, ...actuels]);
-    return nouveauTicket;
+    return TicketPaiement.fromJson({
+      ...data,
+      'montant': data['montant_fcfa'],
+    });
   }
 
   Future<TicketPaiement> encaisserTicket({
@@ -118,75 +144,48 @@ class PaiementService {
     required TicketPaiement ticket,
     required String modePaiement,
     String? operateurMobile,
+    String? telephonePayeur,
   }) async {
-    final annee = DateTime.now().year;
-    final seq = (DateTime.now().millisecondsSinceEpoch % 100000)
-        .toString()
-        .padLeft(5, '0');
+    final datePaiement = DateTime.now().toIso8601String();
 
-    final reference = modePaiement == 'MOBILE_MONEY'
-        ? 'MM-$annee-$seq'
-        : 'REC-$annee-$seq';
+    final donnees = <String, dynamic>{
+      'mode_paiement': modePaiement,
+      'montant_paye': ticket.montantFcfa.toString(),
+      'date_paiement': datePaiement,
+    };
 
-    var synchronise = false;
-    try {
-      final uri = Uri.parse(
-        '${ApiConfig.baseUrl}/paiements/tickets/${ticket.id}/encaisser/',
-      );
-      final reponse = await http
-          .post(
-            uri,
-            headers: _headers(session),
-            body: jsonEncode({
-              'mode_paiement': modePaiement,
-              if (operateurMobile != null) 'operateur_mobile': operateurMobile,
-              'reference_paiement': reference,
-            }),
-          )
-          .timeout(ApiConfig.timeout);
-
-      if (reponse.statusCode == 200 || reponse.statusCode == 201) {
-        synchronise = true;
-      }
-    } catch (_) {
-      // Sauvegarde locale en cas d'indisponibilité réseau
+    if (modePaiement == 'MOBILE_MONEY') {
+      donnees['operateur_mobile_money'] = operateurMobile;
+      donnees['telephone_payeur'] = telephonePayeur;
+      donnees['statut_transaction'] = 'CONFIRME';
     }
 
-    final paye = ticket.copyWith(
-      statut: 'PAYE',
-      modePaiement: modePaiement,
-      operateurMobile: modePaiement == 'MOBILE_MONEY' ? operateurMobile : null,
-      referencePaiement: reference,
-      synchronise: synchronise,
-    );
+    final response = await http
+        .post(
+          Uri.parse(
+            _url('/paiements/tickets/${ticket.id}/payer/'),
+          ),
+          headers: _headers(session),
+          body: jsonEncode(donnees),
+        )
+        .timeout(ApiConfig.timeout);
 
-    final actuels = await _chargerLocaux();
-    final maj = actuels.map((t) => t.id == ticket.id ? paye : t).toList();
-    await _sauvegarderLocaux(maj);
-    return paye;
-  }
+    final data = _decoder(response);
 
-  Future<List<TicketPaiement>> _chargerLocaux() async {
-    final prefs = await SharedPreferences.getInstance();
-    final brut = prefs.getString(_cleTicketsLocaux);
-    if (brut == null || brut.isEmpty) {
-      await _sauvegarderLocaux(_ticketsDemo);
-      return List<TicketPaiement>.from(_ticketsDemo);
+    if (data is! Map<String, dynamic> ||
+        data['ticket'] is! Map<String, dynamic>) {
+      throw Exception('Réponse de paiement invalide.');
     }
 
-    try {
-      final decoded = jsonDecode(brut);
-      return _extraireMaps(decoded).map(TicketPaiement.fromJson).toList();
-    } catch (_) {
-      return List<TicketPaiement>.from(_ticketsDemo);
-    }
-  }
+    final ticketJson =
+        data['ticket'] as Map<String, dynamic>;
 
-  Future<void> _sauvegarderLocaux(List<TicketPaiement> liste) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _cleTicketsLocaux,
-      jsonEncode(liste.map((t) => t.toJson()).toList()),
-    );
+    return TicketPaiement.fromJson({
+      ...ticketJson,
+      'montant': ticketJson['montant_fcfa'],
+      'reference_paiement':
+          data['reference_recu'] ??
+          data['reference_transaction'],
+    });
   }
 }
