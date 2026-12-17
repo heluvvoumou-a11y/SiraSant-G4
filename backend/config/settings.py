@@ -43,14 +43,16 @@ INSTALLED_APPS = [
     'stock',
     
     # ... applications existantes ...
-    "rest_framework",
-    "rest_framework.authtoken",
+    'rest_framework',
+    'rest_framework.authtoken',
+    'corsheaders',
 
 
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -154,3 +156,5 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
 }
+# Autoriser Flutter Web à communiquer avec Django en développement
+CORS_ALLOW_ALL_ORIGINS = True
