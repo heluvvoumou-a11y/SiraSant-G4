@@ -7,9 +7,19 @@
 
     <div class="actions">
         <a href="{% url 'patients:liste_patients' %}">← Retour à la liste des patients</a>
-        <a href="{% url 'patients:creer_patient' %}">+ Nouveau dossier patient</a>
-        <a href="{% url 'patients:creer_visite' patient.pk %}">+ Nouvelle visite</a>
-        <a href="{% url 'patients:creer_consultation' patient.pk %}">+ Nouvelle consultation</a>
+
+        {% if request.user.is_superuser or request.user.role == "ADMIN" or request.user.role == "MEDECIN_CHEF" or request.user.role == "RECEPTIONNISTE" %}
+            <a href="{% url 'patients:creer_patient' %}">+ Nouveau dossier patient</a>
+            <a href="{% url 'patients:creer_visite' patient.pk %}">+ Nouvelle visite</a>
+        {% endif %}
+
+        {% if request.user.is_superuser or request.user.role == "ADMIN" or request.user.role == "MEDECIN_CHEF" or request.user.role == "INFIRMIER" %}
+            <a href="{% url 'patients:creer_consultation' patient.pk %}">+ Nouvelle consultation</a>
+        {% endif %}
+
+        {% if request.user.is_superuser or request.user.role == "ADMIN" or request.user.role == "MEDECIN_CHEF" or request.user.role == "SAGE_FEMME" %}
+            <a href="{% url 'patients:programmer_cpn' patient.pk %}">+ Programmer une CPN</a>
+        {% endif %}
     </div>
 
     <h2>Identité</h2>
@@ -17,9 +27,11 @@
     <p><strong>Nom :</strong> {{ patient.nom }}</p>
     <p><strong>Prénom :</strong> {{ patient.prenom }}</p>
     <p><strong>Sexe :</strong> {{ patient.get_sexe_display }}</p>
+
     {% if patient.date_naissance %}
         <p><strong>Date de naissance :</strong> {{ patient.date_naissance }}</p>
     {% endif %}
+
     {% if patient.age_declare is not None %}
         <p><strong>Âge déclaré :</strong> {{ patient.age_declare }} ans</p>
     {% endif %}
@@ -31,6 +43,7 @@
     <p><strong>Téléphone contact :</strong> {{ patient.personne_contact_telephone|default:"Non renseigné" }}</p>
 
     <h2>Historique des visites ({{ visites|length }})</h2>
+
     {% if visites %}
         <table>
             <thead>
@@ -49,9 +62,29 @@
                         <td>{{ visite.date_heure|date:"d/m/Y H:i" }}</td>
                         <td>{{ visite.get_service_display }}</td>
                         <td>{{ visite.get_statut_display }}</td>
-                        <td>{% if visite.est_payee %}Payée{% elif visite.service == "URGENCE" %}Urgence (dispensée){% else %}Non payée{% endif %}</td>
-                        <td>{% if visite.agent_accueil %}{{ visite.agent_accueil.get_username }}{% else %}Non renseigné{% endif %}</td>
-                        <td><a href="{% url 'patients:creer_consultation' patient.pk %}?visite={{ visite.pk }}">Consulter</a></td>
+                        <td>
+                            {% if visite.est_payee %}
+                                Payée
+                            {% elif visite.service == "URGENCE" %}
+                                Urgence (dispensée)
+                            {% else %}
+                                Non payée
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if visite.agent_accueil %}
+                                {{ visite.agent_accueil.get_username }}
+                            {% else %}
+                                Non renseigné
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if request.user.is_superuser or request.user.role == "ADMIN" or request.user.role == "MEDECIN_CHEF" or request.user.role == "INFIRMIER" %}
+                                <a href="{% url 'patients:creer_consultation' patient.pk %}?visite={{ visite.pk }}">Consulter</a>
+                            {% else %}
+                                -
+                            {% endif %}
+                        </td>
                     </tr>
                 {% endfor %}
             </tbody>
@@ -60,42 +93,103 @@
         <p>Aucune visite enregistrée pour ce patient.</p>
     {% endif %}
 
-    <h2>Consultations ({{ consultations|length }})</h2>
-    {% if consultations %}
-        <table>
-            <thead>
-                <tr>
-                    <th>Date</th>
-                    <th>Visite</th>
-                    <th>Motif</th>
-                    <th>Constantes (Poids / Temp. / Tension)</th>
-                    <th>Statut</th>
-                    <th>Soignant</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for consultation in consultations %}
+    {% if request.user.is_superuser or request.user.role == "ADMIN" or request.user.role == "MEDECIN_CHEF" or request.user.role == "SAGE_FEMME" %}
+        <h2>Suivi des consultations prénatales (CPN)</h2>
+
+        {% with rendez_vous=patient.rendez_vous_cpn.all %}
+            {% if rendez_vous %}
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Numéro CPN</th>
+                            <th>Date prévue</th>
+                            <th>Date réelle</th>
+                            <th>Prochaine date proposée</th>
+                            <th>Statut</th>
+                            <th>Observations</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for cpn in rendez_vous %}
+                            <tr>
+                                <td>CPN {{ cpn.numero_cpn }}</td>
+                                <td>{{ cpn.date_prevue|date:"d/m/Y" }}</td>
+                                <td>{{ cpn.date_reelle|date:"d/m/Y"|default:"-" }}</td>
+                                <td>{{ cpn.prochaine_date_proposee|date:"d/m/Y"|default:"-" }}</td>
+                                <td>{{ cpn.get_statut_display }}</td>
+                                <td>{{ cpn.observations|default:"-" }}</td>
+                                <td>
+                                    <a href="{% url 'patients:suivi_cpn' patient.pk cpn.pk %}">Mettre à jour le suivi</a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}
+                <p>Aucun rendez-vous CPN enregistré pour cette patiente.</p>
+            {% endif %}
+        {% endwith %}
+    {% endif %}
+
+    {% if peut_voir_consultations %}
+        <h2>Consultations ({{ consultations|length }})</h2>
+
+        {% if consultations %}
+            <table>
+                <thead>
                     <tr>
-                        <td>{{ consultation.date_consultation|date:"d/m/Y H:i" }}</td>
-                        <td>{% if consultation.visite %}Visite #{{ consultation.visite.pk }} ({{ consultation.visite.get_service_display }}){% else %}Urgence sans visite{% endif %}</td>
-                        <td>{{ consultation.motif }}</td>
-                        <td>
-                            Poids : {{ consultation.poids|default:"-" }} kg |
-                            Temp. : {{ consultation.temperature|default:"-" }} °C |
-                            Tension : {{ consultation.tension|default:"-" }}
-                        </td>
-                        <td>{{ consultation.get_statut_display }}</td>
-                        <td>{% if consultation.medecin %}{{ consultation.medecin.get_username }}{% else %}Non renseigné{% endif %}</td>
+                        <th>Date</th>
+                        <th>Visite</th>
+                        <th>Motif</th>
+                        <th>Constantes (Poids / Temp. / Tension)</th>
+                        <th>Statut</th>
+                        <th>Soignant</th>
                     </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    {% else %}
-        <p>Aucune consultation enregistrée pour ce patient.</p>
+                </thead>
+                <tbody>
+                    {% for consultation in consultations %}
+                        <tr>
+                            <td>{{ consultation.date_consultation|date:"d/m/Y H:i" }}</td>
+                            <td>
+                                {% if consultation.visite %}
+                                    Visite #{{ consultation.visite.pk }} ({{ consultation.visite.get_service_display }})
+                                {% else %}
+                                    Urgence sans visite
+                                {% endif %}
+                            </td>
+                            <td>{{ consultation.motif }}</td>
+                            <td>
+                                Poids : {{ consultation.poids|default:"-" }} kg |
+                                Temp. : {{ consultation.temperature|default:"-" }} °C |
+                                Tension : {{ consultation.tension|default:"-" }}
+                            </td>
+                            <td>{{ consultation.get_statut_display }}</td>
+                            <td>
+                                {% if consultation.medecin %}
+                                    {{ consultation.medecin.get_username }}
+                                {% else %}
+                                    Non renseigné
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <p>Aucune consultation enregistrée pour ce patient.</p>
+        {% endif %}
     {% endif %}
 
     <h2>Suivi administratif</h2>
-    <p><strong>Créé par :</strong> {% if patient.cree_par %}{{ patient.cree_par.get_username }}{% else %}Système{% endif %}</p>
+    <p><strong>Créé par :</strong>
+        {% if patient.cree_par %}
+            {{ patient.cree_par.get_username }}
+        {% else %}
+            Système
+        {% endif %}
+    </p>
     <p><strong>Date de création :</strong> {{ patient.date_creation }}</p>
     <p><strong>Dernière mise à jour :</strong> {{ patient.date_mise_a_jour }}</p>
+
 {% endblock %}

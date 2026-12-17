@@ -6,6 +6,16 @@ from .models import AvenantConsultation, Consultation, Patient, RendezVousCPN, V
 TENSION_REGEX = re.compile(r"^\d{2,3}/\d{2,3}(\s*mmHg)?$", re.IGNORECASE)
 
 
+def peut_valider_consultation(user):
+    return bool(
+        user
+        and (
+            getattr(user, "is_superuser", False)
+            or getattr(user, "role", None) in ("ADMIN", "MEDECIN_CHEF")
+        )
+    )
+
+
 class PatientCreationForm(forms.ModelForm):
 
     class Meta:
@@ -69,7 +79,6 @@ class VisiteCreationForm(forms.ModelForm):
         fields = [
             "service",
             "statut",
-            "est_payee",
             "date_heure",
         ]
         widgets = {
@@ -81,7 +90,11 @@ class VisiteCreationForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["date_heure"].input_formats = ["%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"]
+        self.fields["date_heure"].input_formats = [
+            "%Y-%m-%dT%H:%M",
+            "%Y-%m-%d %H:%M:%S",
+            "%Y-%m-%d %H:%M",
+        ]
         if not self.is_bound and not self.initial.get("date_heure"):
             now_local = timezone.localtime(timezone.now())
             self.initial["date_heure"] = now_local.strftime("%Y-%m-%dT%H:%M")
@@ -147,15 +160,27 @@ class ConsultationForm(forms.ModelForm):
             "traitement": forms.Textarea(attrs={"rows": 3}),
         }
 
-    def __init__(self, *args, patient=None, **kwargs):
+    def __init__(self, *args, patient=None, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.patient = patient
+        self.user = user
+
         if patient is not None:
-            self.fields["visite"].queryset = Visite.objects.filter(patient=patient).order_by("-date_heure", "-id")
+            self.fields["visite"].queryset = Visite.objects.filter(
+                patient=patient
+            ).order_by("-date_heure", "-id")
         else:
             self.fields["visite"].queryset = Visite.objects.none()
+
         self.fields["visite"].required = False
         self.fields["visite"].empty_label = "-- Sélectionner une visite du patient --"
+
+        if not peut_valider_consultation(user):
+            self.fields["statut"].choices = [
+                (val, label)
+                for val, label in self.fields["statut"].choices
+                if val != Consultation.Statut.VALIDEE
+            ]
 
     def clean_motif(self):
         motif = (self.cleaned_data.get("motif") or "").strip()
@@ -185,21 +210,35 @@ class ConsultationForm(forms.ModelForm):
         cleaned_data = super().clean()
         visite = cleaned_data.get("visite")
         exception_urgence = bool(cleaned_data.get("exception_urgence"))
+        statut = cleaned_data.get("statut")
+
+        if (
+            statut == Consultation.Statut.VALIDEE
+            and not peut_valider_consultation(self.user)
+        ):
+            raise forms.ValidationError(
+                "Seul le médecin-chef ou l'administrateur peut valider une consultation."
+            )
 
         if visite and self.patient and visite.patient_id != self.patient.pk:
-            raise forms.ValidationError("La visite sélectionnée n'appartient pas à ce patient.")
+            raise forms.ValidationError(
+                "La visite sélectionnée n'appartient pas à ce patient."
+            )
 
         if visite is not None:
-            if not (visite.est_payee or visite.service == Visite.Service.URGENCE or exception_urgence):
+            if not (
+                visite.est_payee
+                or visite.service == Visite.Service.URGENCE
+                or exception_urgence
+            ):
                 raise forms.ValidationError(
                     "Consultation impossible : la visite sélectionnée n'est pas payée. "
                     "Veuillez enregistrer le paiement ou cocher l'exception d'urgence."
                 )
-        else:
-            if not exception_urgence:
-                raise forms.ValidationError(
-                    "Veuillez rattacher une visite payée ou cocher l'exception d'urgence."
-                )
+        elif not exception_urgence:
+            raise forms.ValidationError(
+                "Veuillez rattacher une visite payée ou cocher l'exception d'urgence."
+            )
 
         return cleaned_data
 
@@ -217,6 +256,7 @@ class AvenantConsultationForm(forms.ModelForm):
             "traitement_corrige": forms.Textarea(attrs={"rows": 3}),
         }
 
+
 class DiagnosticPrescriptionForm(forms.ModelForm):
     class Meta:
         model = Consultation
@@ -233,29 +273,30 @@ class DiagnosticPrescriptionForm(forms.ModelForm):
     def __init__(self, *args, user=None, **kwargs):
         self.user = user
         super().__init__(*args, **kwargs)
-        if "statut" in self.fields:
-            est_chef = bool(
-                user
-                and (
-                    getattr(user, "is_superuser", False)
-                    or getattr(user, "role", None) == "MEDECIN_CHEF"
-                )
-            )
-            if not est_chef:
-                self.fields["statut"].choices = [
-                    (val, lbl)
-                    for val, lbl in self.fields["statut"].choices
-                    if val != Consultation.Statut.VALIDEE
-                ]
+
+        if not peut_valider_consultation(user):
+            self.fields["statut"].choices = [
+                (val, label)
+                for val, label in self.fields["statut"].choices
+                if val != Consultation.Statut.VALIDEE
+            ]
 
     def clean(self):
         cleaned_data = super().clean()
         statut = cleaned_data.get("statut")
         diagnostic = (cleaned_data.get("diagnostic") or "").strip()
+
+        if (
+            statut == Consultation.Statut.VALIDEE
+            and not peut_valider_consultation(self.user)
+        ):
+            raise forms.ValidationError(
+                "Seul le médecin-chef ou l'administrateur peut valider une consultation."
+            )
+
         if statut == Consultation.Statut.VALIDEE and not diagnostic:
             raise forms.ValidationError(
                 "Impossible de valider une consultation sans diagnostic."
             )
-        return cleaned_data
-        
 
+        return cleaned_data
