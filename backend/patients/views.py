@@ -1,4 +1,5 @@
 from functools import wraps
+
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
@@ -9,6 +10,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from accounts.permissions import roles_requis
+
 from .forms import (
     AvenantConsultationForm,
     ConsultationForm,
@@ -18,6 +21,7 @@ from .forms import (
     SuiviRendezVousCPNForm,
     VisiteCreationForm,
 )
+
 try:
     from .audit import enregistrer_action, JournalAction
 except ImportError:
@@ -35,6 +39,7 @@ from .models import (
 User = get_user_model()
 
 ROLES_AUTORISES_DOSSIER_PATIENT = {
+    User.Role.ADMIN,
     User.Role.RECEPTIONNISTE,
     User.Role.INFIRMIER,
     User.Role.SAGE_FEMME,
@@ -45,7 +50,10 @@ ROLES_AUTORISES_DOSSIER_PATIENT = {
 def _est_medecin_chef(user):
     return bool(
         getattr(user, "is_superuser", False)
-        or getattr(user, "role", None) == User.Role.MEDECIN_CHEF
+        or getattr(user, "role", None) in {
+            User.Role.ADMIN,
+            User.Role.MEDECIN_CHEF,
+        }
     )
 
 
@@ -101,7 +109,11 @@ def liste_patients_view(request):
 
 
 @login_required
-@_verifier_droit_patient
+@roles_requis(
+    User.Role.ADMIN,
+    User.Role.MEDECIN_CHEF,
+    User.Role.RECEPTIONNISTE,
+)
 def creer_patient_view(request):
     if request.method == "POST":
         form = PatientCreationForm(request.POST)
@@ -135,13 +147,30 @@ def detail_patient_view(request, patient_id):
         Patient.objects.select_related("cree_par"),
         pk=patient_id,
     )
-    visites = patient.visites.select_related("agent_accueil").order_by("-date_heure", "-id")
 
-    consultations = (
-        patient.consultations.select_related("medecin", "valide_par")
-        .prefetch_related("avenants__auteur")
-        .order_by("-date_consultation", "-id")
+    visites = patient.visites.select_related(
+        "agent_accueil"
+    ).order_by("-date_heure", "-id")
+
+    role = getattr(request.user, "role", None)
+
+    peut_voir_consultations = bool(
+        getattr(request.user, "is_superuser", False)
+        or role in {
+            User.Role.ADMIN,
+            User.Role.MEDECIN_CHEF,
+            User.Role.INFIRMIER,
+        }
     )
+
+    if peut_voir_consultations:
+        consultations = (
+            patient.consultations.select_related("medecin", "valide_par")
+            .prefetch_related("avenants__auteur")
+            .order_by("-date_consultation", "-id")
+        )
+    else:
+        consultations = Consultation.objects.none()
 
     return render(
         request,
@@ -150,16 +179,21 @@ def detail_patient_view(request, patient_id):
             "patient": patient,
             "visites": visites,
             "consultations": consultations,
+            "peut_voir_consultations": peut_voir_consultations,
             "peut_valider_consultation": _est_medecin_chef(request.user),
-
         },
     )
 
 
 @login_required
-@_verifier_droit_patient
+@roles_requis(
+    User.Role.ADMIN,
+    User.Role.MEDECIN_CHEF,
+    User.Role.RECEPTIONNISTE,
+)
 def creer_visite_view(request, patient_id):
     patient = get_object_or_404(Patient, pk=patient_id)
+
     if request.method == "POST":
         form = VisiteCreationForm(request.POST)
         if form.is_valid():
@@ -186,7 +220,11 @@ def creer_visite_view(request, patient_id):
 
 
 @login_required
-@_verifier_droit_patient
+@roles_requis(
+    User.Role.ADMIN,
+    User.Role.MEDECIN_CHEF,
+    User.Role.SAGE_FEMME,
+)
 def programmer_cpn_view(request, patient_id):
     patient = get_object_or_404(Patient, pk=patient_id)
     prochaine_cpn_num = (patient.rendez_vous_cpn.count() or 0) + 1
@@ -197,8 +235,10 @@ def programmer_cpn_view(request, patient_id):
             cpn = form.save(commit=False)
             cpn.patient = patient
             cpn.cree_par = request.user
+
             if not cpn.prochaine_date_proposee and cpn.date_prevue:
                 cpn.prochaine_date_proposee = RendezVousCPN.proposer_prochaine_date(cpn.date_prevue)
+
             cpn.save()
 
             enregistrer_action(
@@ -232,7 +272,11 @@ def programmer_cpn_view(request, patient_id):
 
 
 @login_required
-@_verifier_droit_patient
+@roles_requis(
+    User.Role.ADMIN,
+    User.Role.MEDECIN_CHEF,
+    User.Role.SAGE_FEMME,
+)
 def suivi_cpn_view(request, patient_id, cpn_id):
     patient = get_object_or_404(Patient, pk=patient_id)
     cpn = get_object_or_404(RendezVousCPN, pk=cpn_id, patient=patient)
@@ -241,6 +285,7 @@ def suivi_cpn_view(request, patient_id, cpn_id):
         form = SuiviRendezVousCPNForm(request.POST, instance=cpn)
         if form.is_valid():
             cpn_maj = form.save()
+
             enregistrer_action(
                 action=JournalAction.TypeAction.AUTRE,
                 utilisateur=request.user,
@@ -272,11 +317,16 @@ def suivi_cpn_view(request, patient_id, cpn_id):
 
 
 @login_required
-@_verifier_droit_patient
+@roles_requis(
+    User.Role.ADMIN,
+    User.Role.MEDECIN_CHEF,
+    User.Role.INFIRMIER,
+)
 def creer_consultation_view(request, patient_id):
     patient = get_object_or_404(Patient, pk=patient_id)
     visite_id = request.GET.get("visite")
     initial_data = {}
+
     if visite_id and visite_id.isdigit():
         visite_preselect = patient.visites.filter(pk=int(visite_id)).first()
         if visite_preselect:
@@ -285,14 +335,20 @@ def creer_consultation_view(request, patient_id):
                 initial_data["exception_urgence"] = True
 
     if request.method == "POST":
-        form = ConsultationForm(request.POST, patient=patient)
+        form = ConsultationForm(
+            request.POST,
+            patient=patient,
+            user=request.user,
+        )
         if form.is_valid():
             consultation = form.save(commit=False)
             consultation.patient = patient
             consultation.medecin = request.user
+
             if consultation.statut == Consultation.Statut.VALIDEE:
                 consultation.date_validation = timezone.now()
                 consultation.valide_par = request.user
+
             consultation.save()
 
             if consultation.visite and consultation.visite.statut == Visite.Statut.EN_ATTENTE:
@@ -315,7 +371,11 @@ def creer_consultation_view(request, patient_id):
             )
             return redirect("patients:detail_patient", patient_id=patient.pk)
     else:
-        form = ConsultationForm(user=request.user)
+        form = ConsultationForm(
+            patient=patient,
+            user=request.user,
+            initial=initial_data,
+        )
 
     return render(
         request,
@@ -328,7 +388,11 @@ def creer_consultation_view(request, patient_id):
 
 
 @login_required
-@_verifier_droit_patient
+@roles_requis(
+    User.Role.ADMIN,
+    User.Role.MEDECIN_CHEF,
+    User.Role.INFIRMIER,
+)
 def modifier_consultation_view(request, patient_id, consultation_id):
     patient = get_object_or_404(Patient, pk=patient_id)
     consultation = get_object_or_404(Consultation, pk=consultation_id, patient=patient)
@@ -341,12 +405,18 @@ def modifier_consultation_view(request, patient_id, consultation_id):
         return redirect("patients:detail_patient", patient_id=patient.pk)
 
     if request.method == "POST":
-        form = DiagnosticPrescriptionForm(request.POST, instance=consultation, user=request.user)
+        form = DiagnosticPrescriptionForm(
+            request.POST,
+            instance=consultation,
+            user=request.user,
+        )
         if form.is_valid():
             consultation_maj = form.save(commit=False)
+
             if consultation_maj.statut == Consultation.Statut.VALIDEE:
                 consultation_maj.date_validation = timezone.now()
                 consultation_maj.valide_par = request.user
+
             consultation_maj.save()
 
             enregistrer_action(
@@ -365,7 +435,10 @@ def modifier_consultation_view(request, patient_id, consultation_id):
             )
             return redirect("patients:detail_patient", patient_id=patient.pk)
     else:
-        form = DiagnosticPrescriptionForm(instance=consultation, user=request.user)
+        form = DiagnosticPrescriptionForm(
+            instance=consultation,
+            user=request.user,
+        )
 
     return render(
         request,
@@ -381,12 +454,12 @@ def modifier_consultation_view(request, patient_id, consultation_id):
 
 @login_required
 @require_POST
+@roles_requis(
+    User.Role.ADMIN,
+    User.Role.MEDECIN_CHEF,
+    message_refus="Accès refusé : seul le médecin-chef ou l'administrateur peut valider une consultation.",
+)
 def valider_consultation_view(request, patient_id, consultation_id):
-    if not _est_medecin_chef(request.user):
-        msg = "Accès refusé : seul le médecin-chef peut valider une consultation."
-        messages.error(request, msg)
-        raise PermissionDenied(msg)
-
     patient = get_object_or_404(Patient, pk=patient_id)
     consultation = get_object_or_404(Consultation, pk=consultation_id, patient=patient)
 
@@ -422,7 +495,11 @@ def valider_consultation_view(request, patient_id, consultation_id):
 
 
 @login_required
-@_verifier_droit_patient
+@roles_requis(
+    User.Role.ADMIN,
+    User.Role.MEDECIN_CHEF,
+    message_refus="Accès refusé : seuls le médecin-chef et l'administrateur peuvent ajouter un avenant.",
+)
 def ajouter_avenant_consultation_view(request, patient_id, consultation_id):
     patient = get_object_or_404(Patient, pk=patient_id)
     consultation = get_object_or_404(Consultation, pk=consultation_id, patient=patient)
@@ -459,7 +536,6 @@ def ajouter_avenant_consultation_view(request, patient_id, consultation_id):
             "form": form,
         },
     )
-
 
 
 creer_avenant_consultation_view = ajouter_avenant_consultation_view
