@@ -6,10 +6,7 @@ import '../services/auth_service.dart';
 class LoginScreen extends StatefulWidget {
   final ValueChanged<UtilisateurSession> onConnexionReussie;
 
-  const LoginScreen({
-    super.key,
-    required this.onConnexionReussie,
-  });
+  const LoginScreen({super.key, required this.onConnexionReussie});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -21,9 +18,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _motDePasseController = TextEditingController();
   final _authService = AuthService();
 
-  RoleUtilisateur _roleSelectionne = RoleUtilisateur.medecinChef;
   bool _masquerMotDePasse = true;
-  bool _modeDemoHorsLigne = true;
   bool _chargement = false;
   String? _messageErreur;
 
@@ -35,7 +30,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _soumettre() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate() || _chargement) return;
 
     setState(() {
       _chargement = true;
@@ -44,174 +39,289 @@ class _LoginScreenState extends State<LoginScreen> {
 
     try {
       final session = await _authService.connecter(
-        identifiant: _identifiantController.text,
+        identifiant: _identifiantController.text.trim(),
         motDePasse: _motDePasseController.text,
-        roleSecours: _roleSelectionne,
-        modeDemoHorsLigne: _modeDemoHorsLigne,
       );
+
       if (!mounted) return;
       widget.onConnexionReussie(session);
     } catch (e) {
       if (!mounted) return;
+
       setState(() {
         _messageErreur = e.toString().replaceFirst('Exception: ', '');
       });
     } finally {
       if (mounted) {
-        setState(() {
-          _chargement = false;
-        });
+        setState(() => _chargement = false);
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final couleurPrimaire = SiraSanteTheme.primaire;
+
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Form(
-                    key: _formKey,
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF073B3A), Color(0xFF087E78), Color(0xFF11A69A)],
+          ),
+        ),
+        child: SafeArea(
+          child: Stack(
+            children: [
+              Positioned(top: -90, right: -70, child: _cercleDecoratif(240)),
+              Positioned(bottom: -110, left: -80, child: _cercleDecoratif(260)),
+              Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 36,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Icon(
-                          Icons.local_hospital,
-                          size: 56,
-                          color: SiraSanteTheme.primaire,
+                        Container(
+                          width: 82,
+                          height: 82,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(25),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.35),
+                              width: 1.5,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.health_and_safety_rounded,
+                            size: 48,
+                            color: Colors.white,
+                          ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 18),
                         const Text(
                           'SiraSanté',
+                          style: TextStyle(
+                            fontSize: 34,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                        const SizedBox(height: 7),
+                        Text(
+                          'Votre santé, notre priorité',
+                          style: TextStyle(
+                            fontSize: 15,
+                            color: Colors.white.withValues(alpha: 0.85),
+                            letterSpacing: 0.3,
+                          ),
+                        ),
+                        const SizedBox(height: 34),
+
+                        Container(
+                          padding: const EdgeInsets.all(28),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(28),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.16),
+                                blurRadius: 35,
+                                offset: const Offset(0, 16),
+                              ),
+                            ],
+                          ),
+                          child: Form(
+                            key: _formKey,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const Text(
+                                  'Connexion',
+                                  style: TextStyle(
+                                    fontSize: 25,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF173B39),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                const Text(
+                                  'Connectez-vous à votre espace de travail.',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: Colors.black54,
+                                  ),
+                                ),
+                                const SizedBox(height: 28),
+
+                                if (_messageErreur != null) ...[
+                                  Container(
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFFEEEE),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: Colors.red.shade200,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const Icon(
+                                          Icons.error_outline_rounded,
+                                          color: Colors.red,
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text(
+                                            _messageErreur!,
+                                            style: const TextStyle(
+                                              color: Color(0xFFB3261E),
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 20),
+                                ],
+
+                                const Text(
+                                  'Identifiant',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF294B49),
+                                  ),
+                                ),
+                                const SizedBox(height: 9),
+                                TextFormField(
+                                  controller: _identifiantController,
+                                  keyboardType: TextInputType.text,
+                                  textInputAction: TextInputAction.next,
+                                  decoration: _decoration(
+                                    hint: 'Votre nom d’utilisateur',
+                                    icon: Icons.person_outline_rounded,
+                                    color: couleurPrimaire,
+                                  ),
+                                  validator: (value) {
+                                    if (value == null || value.trim().isEmpty) {
+                                      return 'Veuillez saisir votre identifiant.';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                                const SizedBox(height: 21),
+
+                                const Text(
+                                  'Mot de passe',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF294B49),
+                                  ),
+                                ),
+                                const SizedBox(height: 9),
+                                TextFormField(
+                                  controller: _motDePasseController,
+                                  obscureText: _masquerMotDePasse,
+                                  textInputAction: TextInputAction.done,
+                                  onFieldSubmitted: (_) {
+                                    if (!_chargement) _soumettre();
+                                  },
+                                  decoration:
+                                      _decoration(
+                                        hint: 'Votre mot de passe',
+                                        icon: Icons.lock_outline_rounded,
+                                        color: couleurPrimaire,
+                                      ).copyWith(
+                                        suffixIcon: IconButton(
+                                          onPressed: () {
+                                            setState(() {
+                                              _masquerMotDePasse =
+                                                  !_masquerMotDePasse;
+                                            });
+                                          },
+                                          icon: Icon(
+                                            _masquerMotDePasse
+                                                ? Icons.visibility_outlined
+                                                : Icons.visibility_off_outlined,
+                                            color: Colors.black45,
+                                          ),
+                                        ),
+                                      ),
+                                  validator: (value) {
+                                    if (value == null || value.isEmpty) {
+                                      return 'Veuillez saisir votre mot de passe.';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                                const SizedBox(height: 30),
+
+                                SizedBox(
+                                  height: 56,
+                                  child: FilledButton(
+                                    onPressed: _chargement ? null : _soumettre,
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: couleurPrimaire,
+                                      foregroundColor: Colors.white,
+                                      elevation: 2,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(15),
+                                      ),
+                                    ),
+                                    child: _chargement
+                                        ? const SizedBox(
+                                            width: 23,
+                                            height: 23,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2.5,
+                                              color: Colors.white,
+                                            ),
+                                          )
+                                        : const Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Text(
+                                                'Se connecter',
+                                                style: TextStyle(
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                              SizedBox(width: 10),
+                                              Icon(
+                                                Icons.arrow_forward_rounded,
+                                                size: 20,
+                                              ),
+                                            ],
+                                          ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 25),
+                        Text(
+                          'SiraSanté • Gestion intégrée de la santé',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Connexion à l\'espace personnel de santé',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.black54),
-                        ),
-                        const SizedBox(height: 24),
-                        if (_messageErreur != null) ...[
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: SiraSanteTheme.alerte.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: SiraSanteTheme.alerte),
-                            ),
-                            child: Text(
-                              _messageErreur!,
-                              style: const TextStyle(color: SiraSanteTheme.alerte),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                        ],
-                        TextFormField(
-                          controller: _identifiantController,
-                          decoration: const InputDecoration(
-                            labelText: 'Identifiant / Nom d\'utilisateur',
-                            prefixIcon: Icon(Icons.person_outline),
-                          ),
-                          validator: (valeur) {
-                            if (valeur == null || valeur.trim().isEmpty) {
-                              return 'Veuillez saisir votre identifiant.';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 16),
-                        TextFormField(
-                          controller: _motDePasseController,
-                          obscureText: _masquerMotDePasse,
-                          decoration: InputDecoration(
-                            labelText: 'Mot de passe',
-                            prefixIcon: const Icon(Icons.lock_outline),
-                            suffixIcon: IconButton(
-                              icon: Icon(
-                                _masquerMotDePasse
-                                    ? Icons.visibility
-                                    : Icons.visibility_off,
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  _masquerMotDePasse = !_masquerMotDePasse;
-                                });
-                              },
-                            ),
-                          ),
-                          validator: (valeur) {
-                            if (!_modeDemoHorsLigne &&
-                                (valeur == null || valeur.isEmpty)) {
-                              return 'Veuillez saisir votre mot de passe.';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 16),
-                        DropdownButtonFormField<RoleUtilisateur>(
-                          initialValue: _roleSelectionne,
-                          decoration: const InputDecoration(
-                            labelText: 'Rôle / Profil',
-                            prefixIcon: Icon(Icons.badge_outlined),
-                          ),
-                          items: RoleUtilisateur.values
-                              .map(
-                                (role) => DropdownMenuItem(
-                                  value: role,
-                                  child: Text(role.libelle),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (role) {
-                            if (role != null) {
-                              setState(() {
-                                _roleSelectionne = role;
-                              });
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 12),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Mode démo / repli local'),
-                          subtitle: const Text(
-                            'Active l\'accès rapide si l\'API DRF n\'est pas démarrée',
-                          ),
-                          value: _modeDemoHorsLigne,
-                          onChanged: (val) {
-                            setState(() {
-                              _modeDemoHorsLigne = val;
-                            });
-                          },
-                        ),
-                        const SizedBox(height: 16),
-                        SizedBox(
-                          height: 48,
-                          child: FilledButton(
-                            onPressed: _chargement ? null : _soumettre,
-                            child: _chargement
-                                ? const SizedBox(
-                                    width: 22,
-                                    height: 22,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Text('Se connecter'),
+                            fontSize: 11,
+                            color: Colors.white.withValues(alpha: 0.75),
                           ),
                         ),
                       ],
@@ -219,9 +329,55 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
               ),
-            ),
+            ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _cercleDecoratif(double taille) {
+    return Container(
+      width: taille,
+      height: taille,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white.withValues(alpha: 0.045),
+      ),
+    );
+  }
+
+  InputDecoration _decoration({
+    required String hint,
+    required IconData icon,
+    required Color color,
+  }) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(color: Colors.black38, fontSize: 13),
+      prefixIcon: Icon(icon, color: color),
+      filled: true,
+      fillColor: const Color(0xFFF4F8F7),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFE5EEEC)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: color, width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Colors.red),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Colors.red, width: 1.5),
       ),
     );
   }
