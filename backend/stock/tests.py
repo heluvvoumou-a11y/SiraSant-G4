@@ -24,7 +24,7 @@ class StockMedicamentsTest(TestCase):
         )
         self.receptionniste = User.objects.create_user(
             username="recep_us12",
-            password="Password123!",
+            password="Password123!", 
             role=User.Role.RECEPTIONNISTE,
         )
         self.caissier = User.objects.create_user(
