@@ -129,7 +129,7 @@ class ControleDroitsParRoleTest(TestCase):
 
         res_soins = self.client.get("/test-soins/")
         self.assertEqual(res_soins.status_code, 403)
-        self.assertContains(res_soins, "Accès réservé au personnel médical", status_code=403)
+        self.assertContains(res_soins, "Accès refusé : votre rôle ne vous autorise pas à accéder aux dossiers patients.", status_code=403)
         res_caisse = self.client.get("/test-caisse/")
         self.assertEqual(res_caisse.status_code, 200)
         self.assertContains(res_caisse, "Caisse OK")
