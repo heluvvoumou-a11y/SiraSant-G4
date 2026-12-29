@@ -4,7 +4,8 @@ enum RoleUtilisateur {
   infirmier('INFIRMIER', 'Infirmier'),
   sageFemme('SAGE_FEMME', 'Sage-femme'),
   receptionniste('RECEPTIONNISTE', 'Réceptionniste'),
-  caissier('CAISSIER', 'Caissier');
+  caissier('CAISSIER', 'Caissier'),
+  gerantPharmacie('GERANT_PHARMACIE', 'Gérant de pharmacie');
 
   final String code;
   final String libelle;
@@ -19,7 +20,11 @@ enum RoleUtilisateur {
   }
 
   bool get peutGererStock =>
-      this == admin || this == medecinChef || this == infirmier || this == sageFemme;
+      this == admin ||
+      this == gerantPharmacie ||
+      this == medecinChef ||
+      this == infirmier ||
+      this == sageFemme;
 
   bool get peutEncaisser =>
       this == admin || this == medecinChef || this == caissier;

@@ -62,7 +62,7 @@ class UserModelTest(TestCase):
         self.assertEqual(user.role, User.Role.MEDECIN_CHEF)
 
     def test_nombre_de_roles_disponibles(self):
-        self.assertEqual(len(User.Role.choices), 6)
+        self.assertEqual(len(User.Role.choices), 7)
 
     def test_affichage_du_role(self):
         user = User.objects.create_user(
@@ -122,14 +122,14 @@ class ControleDroitsParRoleTest(TestCase):
         self.client.login(username="caissier_user", password="Password123!")
         response = self.client.get("/test-admin/")
         self.assertEqual(response.status_code, 403)
-        self.assertContains(response, "Accès refusé", status_code=403)
+        self.assertContains(response, "Accès réservé à l'administrateur.", status_code=403)
 
     def test_caissier_refuse_sur_soins_mais_autorise_sur_caisse(self):
         self.client.login(username="caissier_user", password="Password123!")
 
         res_soins = self.client.get("/test-soins/")
         self.assertEqual(res_soins.status_code, 403)
-
+        self.assertContains(res_soins, "Accès refusé : votre rôle ne vous autorise pas à accéder aux dossiers patients.", status_code=403)
         res_caisse = self.client.get("/test-caisse/")
         self.assertEqual(res_caisse.status_code, 200)
         self.assertContains(res_caisse, "Caisse OK")
