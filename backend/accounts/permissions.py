@@ -273,3 +273,59 @@ class PermissionPharmacieAPI(PermissionActionRole):
                 },
             )
         return super().has_permission(request, view)
+
+
+
+
+from django.contrib.auth.decorators import user_passes_test
+
+
+def _a_permission_stock(user, codenames):
+    if not user or not user.is_authenticated:
+        return False
+    if getattr(user, "role", None) == "ADMIN" or user.is_superuser:
+        return True
+    if getattr(user, "role", None) == "GERANT_PHARMACIE":
+        return set(codenames).issubset({"view", "add", "change"})
+    if getattr(user, "role", None) in {"MEDECIN_CHEF", "INFIRMIER", "SAGE_FEMME"}:
+        return set(codenames).issubset({"view"})
+    return False
+
+
+def consultation_stock_requis(view_func):
+    return user_passes_test(lambda u: _a_permission_stock(u, ("view",)), login_url=None)(view_func)
+
+
+def gestion_stock_ecriture_requis(view_func):
+    return user_passes_test(
+        lambda u: _a_permission_stock(u, ("view", "add", "change")),
+        login_url=None,
+    )(view_func)
+
+
+from functools import wraps
+from django.http import HttpResponseForbidden
+from rest_framework.permissions import BasePermission
+
+
+class EstAdminAPI(BasePermission):
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and (user.is_superuser or getattr(user, "role", None) == "ADMIN")
+        )
+
+
+def admin_requis(view_func):
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        user = request.user
+        if not user.is_authenticated:
+            return HttpResponseForbidden("Authentification requise.")
+        if not (user.is_superuser or getattr(user, "role", None) == "ADMIN"):
+            return HttpResponseForbidden("Accès réservé à l'administrateur.")
+        return view_func(request, *args, **kwargs)
+
+    return _wrapped

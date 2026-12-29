@@ -13,7 +13,7 @@ from accounts.models import JournalAction
 from .forms import MedicamentForm, MouvementStockForm
 from .models import LotMedicament, Medicament, MouvementStock
 from .permissions import gestion_stock_requis
-
+from .permissions import consultation_stock_requis, gestion_stock_ecriture_requis
 
 def obtenir_lots_fefo(medicament):
     """
