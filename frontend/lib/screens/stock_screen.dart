@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/role_permissions.dart';
 import '../core/theme.dart';
 import '../models/medicament.dart';
 import '../models/utilisateur.dart';
@@ -142,6 +143,7 @@ class _StockScreenState extends State<StockScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final perms = RolePermissions(UserRole.fromApi(widget.session.role.code));
     final affiche = _alertesUniquement
         ? _medicaments.where((m) => m.estEnAlerte).toList()
         : _medicaments;
@@ -207,12 +209,17 @@ class _StockScreenState extends State<StockScreen> {
                             subtitle: Text(
                               'Stock : ${m.quantiteStock} ${m.forme} • Seuil : ${m.seuilAlerte}',
                             ),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.swap_vert),
-                              tooltip: 'Entrée / Sortie',
-                              onPressed: () => _ouvrirDialogueMouvement(m),
-                            ),
-                            onTap: () => _ouvrirDialogueMouvement(m),
+                            trailing: perms.canEditStock
+                                ? IconButton(
+                                    icon: const Icon(Icons.swap_vert),
+                                    tooltip: 'Entrée / Sortie',
+                                    onPressed: () =>
+                                        _ouvrirDialogueMouvement(m),
+                                  )
+                                : null,
+                            onTap: perms.canEditStock
+                                ? () => _ouvrirDialogueMouvement(m)
+                                : null,
                           ),
                         );
                       },
