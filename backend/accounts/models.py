@@ -12,6 +12,7 @@ class User(AbstractUser):
         SAGE_FEMME = "SAGE_FEMME", "Sage-femme"
         RECEPTIONNISTE = "RECEPTIONNISTE", "Réceptionniste"
         CAISSIER = "CAISSIER", "Caissier"
+        GERANT_PHARMACIE = "GERANT_PHARMACIE", "Gérant de pharmacie"
 
     role = models.CharField(
         max_length=20,
