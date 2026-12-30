@@ -7,8 +7,8 @@
 
     <div class="actions">
         <a href="{% url 'patients:liste_patients' %}">← Retour à la liste des patients</a>
-        <a href="{% url 'patients:creer_patient' %}">+ Nouveau dossier patient</a>
-        <a href="{% url 'patients:creer_visite' patient.pk %}">+ Nouvelle visite</a>
+        {% if user.role == 'RECEPTIONNISTE' or user.is_superuser %}<a href="{% url 'patients:creer_patient' %}">+ Nouveau dossier patient</a>{% endif %}
+        {% if user.role == 'RECEPTIONNISTE' or user.is_superuser %}<a href="{% url 'patients:creer_visite' patient.pk %}">+ Nouvelle visite</a>{% endif %}
         <a href="{% url 'patients:creer_consultation' patient.pk %}">+ Nouvelle consultation</a>
     </div>
 

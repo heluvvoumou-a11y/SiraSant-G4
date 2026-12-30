@@ -66,6 +66,12 @@ accueil_et_soins_requis = roles_requis(
     message_refus="Accès refusé : votre rôle ne vous autorise pas à accéder aux dossiers patients.",
 )
 
+accueil_requis = roles_requis(
+    User.Role.RECEPTIONNISTE,
+    autoriser_superuser=True,
+    message_refus="Accès refusé : cette action est réservée à l'agent d'accueil.",
+)
+
 caisse_requis = roles_requis(
     User.Role.CAISSIER,
     User.Role.MEDECIN_CHEF,

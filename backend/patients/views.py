@@ -17,6 +17,7 @@ from .forms import (
     VisiteCreationForm,
 )
 from accounts.audit import enregistrer_action
+from accounts.permissions import accueil_requis
 from accounts.models import JournalAction
 from .models import (
     AvenantConsultation,
@@ -64,11 +65,17 @@ def liste_patients_view(request):
     patients_qs = Patient.objects.select_related("cree_par").order_by("-date_creation")
 
     if requete_recherche:
+        # Chaque mot doit correspondre : "Diarra Aissata" trouve le patient.
+        filtre_mots = Q()
+        for mot in requete_recherche.split():
+            filtre_mots &= (
+                Q(numero_dossier__icontains=mot)
+                | Q(nom__icontains=mot)
+                | Q(prenom__icontains=mot)
+                | Q(telephone__icontains=mot)
+            )
         patients_qs = patients_qs.filter(
-            Q(numero_dossier__icontains=requete_recherche)
-            | Q(nom__icontains=requete_recherche)
-            | Q(prenom__icontains=requete_recherche)
-            | Q(telephone__icontains=requete_recherche)
+            filtre_mots | Q(telephone__icontains=requete_recherche)
         )
 
     if filtre_sexe in {Patient.Sexe.MASCULIN, Patient.Sexe.FEMININ}:
@@ -88,7 +95,7 @@ def liste_patients_view(request):
 
 
 @login_required
-@_verifier_droit_patient
+@accueil_requis
 def creer_patient_view(request):
     if request.method == "POST":
         form = PatientCreationForm(request.POST)
@@ -136,7 +143,7 @@ def detail_patient_view(request, patient_id):
 
 
 @login_required
-@_verifier_droit_patient
+@accueil_requis
 def creer_visite_view(request, patient_id):
     patient = get_object_or_404(Patient, pk=patient_id)
     if request.method == "POST":

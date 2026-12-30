@@ -303,6 +303,8 @@ class HistoriqueVisitesEtBaseTemplateTest(TestCase):
     def test_historique_visites_affiche_sur_fiche_patient_avec_base_template(self):
         self.client.login(username="infirmier_histo", password="Password123!")
         url_visite = reverse("patients:creer_visite", args=[self.patient.pk])
+        accueil = User.objects.create_user(username="accueil_histo", password="x", role=User.Role.RECEPTIONNISTE)
+        self.client.force_login(accueil)
 
         self.client.post(
             url_visite,
@@ -321,6 +323,7 @@ class HistoriqueVisitesEtBaseTemplateTest(TestCase):
             },
         )
 
+        self.client.force_login(self.infirmier)
         response = self.client.get(reverse("patients:detail_patient", args=[self.patient.pk]))
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "base.html")
@@ -424,3 +427,40 @@ class SaisieConsultationUS09Test(TestCase):
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.patient.consultations.count(), 1)
+
+
+class AccueilPermissionsEtDoublonsTest(TestCase):
+    def setUp(self):
+        self.accueil = User.objects.create_user(username="accueil", password="x", role=User.Role.RECEPTIONNISTE)
+        self.infirmier = User.objects.create_user(username="infirmier", password="x", role=User.Role.INFIRMIER)
+        self.patient = Patient.objects.create(
+            nom="Diarra", prenom="Awa", sexe="F", date_naissance="2000-01-15", telephone="70 00 00 01",
+        )
+        self.donnees = {"nom": "diarra", "prenom": "AWA", "sexe": "F", "date_naissance": "2000-01-15",
+                        "telephone": "+223 70000001"}
+
+    def test_doublon_refuse(self):
+        self.client.force_login(self.accueil)
+        reponse = self.client.post(reverse("patients:creer_patient"), self.donnees)
+        self.assertContains(reponse, "existe d")
+        self.assertEqual(Patient.objects.count(), 1)
+
+    def test_autre_profil_consulte_mais_ne_cree_pas(self):
+        self.client.force_login(self.infirmier)
+        detail = reverse("patients:detail_patient", args=[self.patient.pk])
+        self.assertEqual(self.client.get(detail).status_code, 200)
+        self.assertNotContains(self.client.get(detail), "Nouvelle visite")
+        self.assertEqual(self.client.get(reverse("patients:creer_patient")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("patients:creer_visite", args=[self.patient.pk])).status_code, 403)
+
+    def test_recherche_nom_et_prenom(self):
+        self.client.force_login(self.accueil)
+        reponse = self.client.get(reverse("patients:liste_patients"), {"q": "Diarra Awa"})
+        self.assertContains(reponse, self.patient.numero_dossier)
+
+    def test_tous_les_services(self):
+        self.client.force_login(self.accueil)
+        url = reverse("patients:creer_visite", args=[self.patient.pk])
+        for service in Visite.Service.values:
+            self.client.post(url, {"service": service, "statut": "EN_ATTENTE", "date_heure": "2026-12-29T10:00"})
+        self.assertEqual(self.patient.visites.count(), len(Visite.Service.values))

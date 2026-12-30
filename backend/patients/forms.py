@@ -6,6 +6,16 @@ from .models import AvenantConsultation, Consultation, Patient, RendezVousCPN, V
 TENSION_REGEX = re.compile(r"^\d{2,3}/\d{2,3}(\s*mmHg)?$", re.IGNORECASE)
 
 
+def _normaliser_telephone(telephone):
+    """Garde les chiffres et retire l'indicatif du Mali (+223 ou 00223)."""
+    chiffres = re.sub(r"\D", "", telephone or "")
+    if chiffres.startswith("00223"):
+        chiffres = chiffres[5:]
+    elif chiffres.startswith("223") and len(chiffres) == 11:
+        chiffres = chiffres[3:]
+    return chiffres
+
+
 class PatientCreationForm(forms.ModelForm):
 
     class Meta:
@@ -59,6 +69,21 @@ class PatientCreationForm(forms.ModelForm):
             raise forms.ValidationError(
                 "Veuillez renseigner la date de naissance ou l'âge déclaré du patient."
             )
+
+        nom = cleaned_data.get("nom")
+        prenom = cleaned_data.get("prenom")
+        telephone = _normaliser_telephone(cleaned_data.get("telephone"))
+        if nom and prenom and date_naissance and telephone:
+            candidats = Patient.objects.filter(
+                nom__iexact=nom,
+                prenom__iexact=prenom,
+                date_naissance=date_naissance,
+            ).exclude(pk=self.instance.pk)
+            for patient in candidats:
+                if _normaliser_telephone(patient.telephone) == telephone:
+                    raise forms.ValidationError(
+                        f"Ce patient existe déjà : dossier {patient.numero_dossier}."
+                    )
         return cleaned_data
 
 
