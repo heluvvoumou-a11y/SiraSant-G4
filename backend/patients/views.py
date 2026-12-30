@@ -56,6 +56,22 @@ def _verifier_droit_patient(view_func):
         return _wrapped
 
 
+def rechercher_patients(patients_qs, requete):
+    """Recherche par numéro, nom, prénom ou téléphone (web et API)."""
+    if not requete:
+        return patients_qs
+    # Chaque mot doit correspondre : "Diarra Aissata" trouve le patient.
+    filtre_mots = Q()
+    for mot in requete.split():
+        filtre_mots &= (
+            Q(numero_dossier__icontains=mot)
+            | Q(nom__icontains=mot)
+            | Q(prenom__icontains=mot)
+            | Q(telephone__icontains=mot)
+        )
+    return patients_qs.filter(filtre_mots | Q(telephone__icontains=requete))
+
+
 @login_required
 @_verifier_droit_patient
 def liste_patients_view(request):
@@ -64,19 +80,7 @@ def liste_patients_view(request):
 
     patients_qs = Patient.objects.select_related("cree_par").order_by("-date_creation")
 
-    if requete_recherche:
-        # Chaque mot doit correspondre : "Diarra Aissata" trouve le patient.
-        filtre_mots = Q()
-        for mot in requete_recherche.split():
-            filtre_mots &= (
-                Q(numero_dossier__icontains=mot)
-                | Q(nom__icontains=mot)
-                | Q(prenom__icontains=mot)
-                | Q(telephone__icontains=mot)
-            )
-        patients_qs = patients_qs.filter(
-            filtre_mots | Q(telephone__icontains=requete_recherche)
-        )
+    patients_qs = rechercher_patients(patients_qs, requete_recherche)
 
     if filtre_sexe in {Patient.Sexe.MASCULIN, Patient.Sexe.FEMININ}:
         patients_qs = patients_qs.filter(sexe=filtre_sexe)

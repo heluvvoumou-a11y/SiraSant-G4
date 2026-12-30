@@ -1,122 +1,334 @@
-import 'package:flutter/material.dart';
+import 'dart:convert';
 
-void main() {
-  runApp(const MyApp());
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+
+/// Adresse de l'API Django (application lancée dans Edge sur le même ordinateur).
+const apiUrl = 'http://127.0.0.1:8000/api';
+
+String? jeton;
+bool peutCreer = false;
+
+Future<Map<String, dynamic>> appel(String chemin,
+    {Map<String, dynamic>? envoi}) async {
+  final url = Uri.parse('$apiUrl$chemin');
+  final entetes = {
+    'Content-Type': 'application/json',
+    if (jeton != null) 'Authorization': 'Bearer $jeton',
+  };
+  final http.Response reponse;
+  try {
+    final requete = envoi == null
+        ? http.get(url, headers: entetes)
+        : http.post(url, headers: entetes, body: jsonEncode(envoi));
+    reponse = await requete.timeout(const Duration(seconds: 15));
+  } catch (_) {
+    throw 'Serveur Django injoignable. Vérifiez « runserver ».';
+  }
+  final Map<String, dynamic> donnees;
+  try {
+    donnees = jsonDecode(utf8.decode(reponse.bodyBytes));
+  } catch (_) {
+    throw 'Erreur du serveur (${reponse.statusCode}).';
+  }
+  if (reponse.statusCode >= 400) throw donnees['erreur'] ?? 'Erreur.';
+  return donnees;
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+void message(BuildContext context, Object texte) {
+  ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text('$texte')));
+}
 
-  // This widget is the root of your application.
+void main() => runApp(MaterialApp(
+      title: 'SiraSanté',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(colorSchemeSeed: Colors.teal),
+      home: const PageConnexion(),
+    ));
+
+class PageConnexion extends StatefulWidget {
+  const PageConnexion({super.key});
+
+  @override
+  State<PageConnexion> createState() => _PageConnexionState();
+}
+
+class _PageConnexionState extends State<PageConnexion> {
+  final nom = TextEditingController();
+  final motDePasse = TextEditingController();
+
+  Future<void> connecter() async {
+    try {
+      jeton = null;
+      final r = await appel('/connexion/',
+          envoi: {'username': nom.text, 'password': motDePasse.text});
+      jeton = r['jeton'];
+      peutCreer = r['peut_creer'];
+      motDePasse.clear();
+      if (!mounted) return;
+      Navigator.push(
+          context, MaterialPageRoute(builder: (_) => const PagePatients()));
+    } catch (e) {
+      if (mounted) message(context, e);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+    return Scaffold(
+      appBar: AppBar(title: const Text('SiraSanté')),
+      body: ListView(padding: const EdgeInsets.all(24), children: [
+        TextField(
+            controller: nom,
+            decoration:
+                const InputDecoration(labelText: "Nom d'utilisateur")),
+        TextField(
+            controller: motDePasse,
+            obscureText: true,
+            onSubmitted: (_) => connecter(),
+            decoration: const InputDecoration(labelText: 'Mot de passe')),
+        const SizedBox(height: 24),
+        FilledButton(onPressed: connecter, child: const Text('Se connecter')),
+      ]),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class PagePatients extends StatefulWidget {
+  const PagePatients({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<PagePatients> createState() => _PagePatientsState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _PagePatientsState extends State<PagePatients> {
+  List<dynamic> patients = [];
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
+  String recherche = '';
+
+  @override
+  void initState() {
+    super.initState();
+    charger();
+  }
+
+  Future<void> charger() async {
+    try {
+      final r =
+          await appel('/patients/?q=${Uri.encodeQueryComponent(recherche)}');
+      if (mounted) setState(() => patients = r['patients']);
+    } catch (e) {
+      if (mounted) message(context, e);
+    }
+  }
+
+  Future<void> ouvrir(Widget page) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    charger();
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
     return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
+      appBar: AppBar(title: const Text('Patients')),
+      floatingActionButton: peutCreer
+          ? FloatingActionButton.extended(
+              onPressed: () => ouvrir(const PageNouveauPatient()),
+              icon: const Icon(Icons.add),
+              label: const Text('Nouveau patient'))
+          : null,
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: TextField(
+            decoration: const InputDecoration(
+                labelText: 'Rechercher (numéro, nom, téléphone) puis Entrée',
+                prefixIcon: Icon(Icons.search)),
+            onSubmitted: (texte) {
+              recherche = texte.trim();
+              charger();
+            },
+          ),
         ),
+        Expanded(
+          child: patients.isEmpty
+              ? const Center(child: Text('Aucun patient.'))
+              : ListView(children: [
+                  for (final p in patients)
+                    ListTile(
+                      title: Text('${p['nom']} ${p['prenom']}'),
+                      subtitle: Text(
+                          '${p['numero_dossier']} • ${p['telephone']}'),
+                      onTap: () => ouvrir(PageFiche(id: p['id'])),
+                    ),
+                ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class PageNouveauPatient extends StatefulWidget {
+  const PageNouveauPatient({super.key});
+
+  @override
+  State<PageNouveauPatient> createState() => _PageNouveauPatientState();
+}
+
+class _PageNouveauPatientState extends State<PageNouveauPatient> {
+  static const libelles = {
+    'nom': 'Nom',
+    'prenom': 'Prénom',
+    'date_naissance': 'Date de naissance (AAAA-MM-JJ)',
+    'age_declare': 'Âge (si date inconnue)',
+    'telephone': 'Téléphone',
+    'adresse_quartier': 'Adresse / Quartier',
+    'personne_contact_nom': 'Personne à contacter',
+    'personne_contact_telephone': 'Téléphone du contact',
+  };
+
+  final champs = {
+    for (final cle in libelles.keys) cle: TextEditingController()
+  };
+  String sexe = 'M';
+  bool envoiEnCours = false;
+
+  Future<void> enregistrer() async {
+    setState(() => envoiEnCours = true); // évite le double clic
+    try {
+      final r = await appel('/patients/', envoi: {
+        for (final c in champs.entries) c.key: c.value.text.trim(),
+        'sexe': sexe,
+      });
+      if (!mounted) return;
+      message(context, 'Dossier créé : ${r['numero_dossier']}');
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      message(context, e);
+      setState(() => envoiEnCours = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Nouveau patient')),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(children: [
+          for (final c in champs.entries)
+            TextField(
+                controller: c.value,
+                decoration: InputDecoration(labelText: libelles[c.key])),
+          DropdownButtonFormField<String>(
+            initialValue: sexe,
+            decoration: const InputDecoration(labelText: 'Sexe'),
+            items: const [
+              DropdownMenuItem(value: 'M', child: Text('Masculin')),
+              DropdownMenuItem(value: 'F', child: Text('Féminin')),
+            ],
+            onChanged: (valeur) => sexe = valeur!,
+          ),
+          const SizedBox(height: 24),
+          FilledButton(
+              onPressed: envoiEnCours ? null : enregistrer,
+              child: const Text('Enregistrer le dossier')),
+        ]),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+    );
+  }
+}
+
+class PageFiche extends StatefulWidget {
+  const PageFiche({super.key, required this.id});
+
+  final int id;
+
+  @override
+  State<PageFiche> createState() => _PageFicheState();
+}
+
+class _PageFicheState extends State<PageFiche> {
+  Map<String, dynamic>? patient;
+  bool envoiEnCours = false;
+
+  @override
+  void initState() {
+    super.initState();
+    charger();
+  }
+
+  Future<void> charger() async {
+    try {
+      final r = await appel('/patients/${widget.id}/');
+      if (mounted) setState(() => patient = r);
+    } catch (e) {
+      if (mounted) message(context, e);
+    }
+  }
+
+  Future<void> nouvelleVisite() async {
+    final code = await showDialog<String>(
+      context: context,
+      builder: (dialogue) => SimpleDialog(
+        title: const Text('Type de prestation'),
+        children: [
+          for (final s in patient!['services'])
+            SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialogue, s['code'] as String),
+                child: Text(s['nom'])),
+        ],
       ),
+    );
+    if (code == null || !mounted) return;
+    setState(() => envoiEnCours = true);
+    try {
+      await appel('/patients/${widget.id}/visites/',
+          envoi: {'service': code});
+      if (mounted) message(context, 'Visite enregistrée.');
+      await charger();
+    } catch (e) {
+      if (mounted) message(context, e);
+    }
+    if (mounted) setState(() => envoiEnCours = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = patient;
+    return Scaffold(
+      appBar: AppBar(title: Text(p?['numero_dossier'] ?? 'Dossier')),
+      floatingActionButton: peutCreer && p != null
+          ? FloatingActionButton.extended(
+              onPressed: envoiEnCours ? null : nouvelleVisite,
+              icon: const Icon(Icons.add),
+              label: const Text('Nouvelle visite'))
+          : null,
+      body: p == null
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(padding: const EdgeInsets.all(16), children: [
+              Text('${p['nom']} ${p['prenom']}',
+                  style: Theme.of(context).textTheme.headlineSmall),
+              Text('Sexe : ${p['sexe']}'),
+              Text('Date de naissance : ${p['date_naissance']}'),
+              Text('Âge déclaré : ${p['age_declare'] ?? '—'}'),
+              Text('Téléphone : ${p['telephone']}'),
+              Text('Adresse : ${p['adresse_quartier']}'),
+              Text('Contact : ${p['personne_contact_nom']} '
+                  '${p['personne_contact_telephone']}'),
+              const Divider(height: 32),
+              Text('Historique des visites (${p['visites'].length})',
+                  style: Theme.of(context).textTheme.titleMedium),
+              for (final v in p['visites'])
+                ListTile(
+                  title: Text(v['service']),
+                  subtitle: Text('${v['date']} • ${v['statut']} • '
+                      '${v['payee'] ? 'Payée' : 'Non payée'}'),
+                ),
+              const SizedBox(height: 80),
+            ]),
     );
   }
 }
