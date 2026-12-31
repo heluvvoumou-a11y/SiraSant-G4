@@ -258,7 +258,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
       _ItemModule(
         titre: 'Paiements',
-        sousTitre: 'Tickets, espèces & Mobile Money',
+        sousTitre: 'Tickets et paiements en espèces',
         icone: Icons.payments,
         couleur: Colors.teal.shade800,
         autorise: role.peutEncaisser,

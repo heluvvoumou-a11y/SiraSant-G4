@@ -35,20 +35,6 @@ class SequenceRecu(models.Model):
         return f"{self.prefixe}-{self.annee} ({self.dernier_numero})"
 
 
-class SequenceTransactionMobileMoney(models.Model):
-    prefixe = models.CharField(max_length=10, default="MM")
-    annee = models.PositiveIntegerField()
-    dernier_numero = models.PositiveIntegerField(default=0)
-
-    class Meta:
-        unique_together = [("prefixe", "annee")]
-        verbose_name = "Séquence de transaction Mobile Money"
-        verbose_name_plural = "Séquences de transactions Mobile Money"
-
-    def __str__(self):
-        return f"{self.prefixe}-{self.annee} ({self.dernier_numero})"
-
-
 class Prestation(models.Model):
     PRESTATIONS_PAR_DEFAUT = [
         ("CONS_GEN", "Consultation générale", Visite.Service.CONSULTATION, Decimal("1000.00")),
@@ -217,12 +203,6 @@ class Paiement(models.Model):
 
     class ModePaiement(models.TextChoices):
         ESPECES = "ESPECES", "Espèces"
-        MOBILE_MONEY = "MOBILE_MONEY", "Mobile Money"
-
-    class OperateurMobileMoney(models.TextChoices):
-        ORANGE_MONEY = "ORANGE_MONEY", "Orange Money"
-        MOOV_MONEY = "MOOV_MONEY", "Moov Money"
-        WAVE = "WAVE", "Wave"
 
     class StatutTransaction(models.TextChoices):
         CONFIRME = "CONFIRME", "Confirmé"
@@ -246,28 +226,6 @@ class Paiement(models.Model):
         choices=ModePaiement.choices,
         default=ModePaiement.ESPECES,
         verbose_name="Mode de paiement",
-    )
-    operateur_mobile_money = models.CharField(
-        max_length=30,
-        choices=OperateurMobileMoney.choices,
-        blank=True,
-        default="",
-        verbose_name="Opérateur Mobile Money",
-    )
-    telephone_payeur = models.CharField(
-        max_length=30,
-        blank=True,
-        default="",
-        verbose_name="Numéro de téléphone payeur",
-    )
-    reference_transaction = models.CharField(
-        max_length=35,
-        unique=True,
-        null=True,
-        blank=True,
-        editable=False,
-        db_index=True,
-        verbose_name="Référence de transaction",
     )
     statut_transaction = models.CharField(
         max_length=20,
@@ -312,18 +270,6 @@ class Paiement(models.Model):
             seq.save(update_fields=["dernier_numero"])
             return f"{prefixe}-{annee_cible:04d}-{seq.dernier_numero:05d}"
 
-    @classmethod
-    def generer_reference_transaction(cls, annee=None, prefixe="MM"):
-        annee_cible = annee or timezone.localdate().year
-        with transaction.atomic():
-            seq, _ = SequenceTransactionMobileMoney.objects.select_for_update().get_or_create(
-                prefixe=prefixe,
-                annee=annee_cible,
-                defaults={"dernier_numero": 0},
-            )
-            seq.dernier_numero += 1
-            seq.save(update_fields=["dernier_numero"])
-            return f"{prefixe}-{annee_cible:04d}-{seq.dernier_numero:05d}"
 
     def clean(self):
         super().clean()
@@ -343,15 +289,6 @@ class Paiement(models.Model):
                     )
                 }
             )
-        if self.mode_paiement == self.ModePaiement.MOBILE_MONEY:
-            if not self.operateur_mobile_money:
-                raise ValidationError(
-                    {"operateur_mobile_money": "Veuillez sélectionner un opérateur Mobile Money."}
-                )
-            if not (self.telephone_payeur or "").strip():
-                raise ValidationError(
-                    {"telephone_payeur": "Veuillez saisir le numéro de téléphone du payeur."}
-                )
 
     @property
     def est_confirme(self):
@@ -367,8 +304,6 @@ class Paiement(models.Model):
     def save(self, *args, **kwargs):
         if self.montant_paye is None and self.ticket_id:
             self.montant_paye = self.ticket.montant
-        if self.telephone_payeur:
-            self.telephone_payeur = self.telephone_payeur.strip()
         self.clean()
 
         with transaction.atomic():
@@ -385,18 +320,6 @@ class Paiement(models.Model):
                     raise IntegrityError("Impossible de générer une référence de reçu unique.")
             else:
                 resultat = super().save(*args, **kwargs)
-
-            if self.mode_paiement == self.ModePaiement.MOBILE_MONEY and not self.reference_transaction:
-                for _ in range(5):
-                    self.reference_transaction = self.generer_reference_transaction()
-                    try:
-                        with transaction.atomic():
-                            super().save(update_fields=["reference_transaction"])
-                        break
-                    except IntegrityError:
-                        self.reference_transaction = None
-                else:
-                    raise IntegrityError("Impossible de générer une référence de transaction Mobile Money unique.")
 
             if self.statut_transaction == self.StatutTransaction.CONFIRME:
                 ticket = self.ticket

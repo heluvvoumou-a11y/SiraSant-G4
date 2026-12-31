@@ -280,180 +280,90 @@ class _PaiementsScreenState extends State<PaiementsScreen> {
   }
 
   Future<void> _ouvrirEncaissement(TicketPaiement ticket) async {
-    String mode = 'ESPECES';
-    String operateur = 'ORANGE_MONEY';
-    final telephoneCtrl = TextEditingController();
+  bool enregistrement = false;
 
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) {
-        bool enregistrement = false;
-
-        return StatefulBuilder(
-          builder: (ctx, setDlgState) {
-            return AlertDialog(
-              title: Text('Encaisser ${ticket.numeroTicket}'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text('Patient : ${ticket.patientNom}'),
-                    Text('Prestation : ${ticket.prestation}'),
-                    Text(
-                      'Montant : ${ticket.montantFcfa} FCFA',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      initialValue: mode,
-                      decoration: const InputDecoration(
-                        labelText: 'Mode de paiement',
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'ESPECES',
-                          child: Text('Espèces'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'MOBILE_MONEY',
-                          child: Text('Mobile Money'),
-                        ),
-                      ],
-                      onChanged: enregistrement
-                          ? null
-                          : (value) {
-                              if (value != null) {
-                                setDlgState(() => mode = value);
-                              }
-                            },
-                    ),
-                    if (mode == 'MOBILE_MONEY') ...[
-                      const SizedBox(height: 10),
-                      DropdownButtonFormField<String>(
-                        initialValue: operateur,
-                        decoration: const InputDecoration(
-                          labelText: 'Opérateur',
-                        ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'ORANGE_MONEY',
-                            child: Text('Orange Money'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'MOOV_MONEY',
-                            child: Text('Moov Money'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'WAVE',
-                            child: Text('Wave'),
-                          ),
-                        ],
-                        onChanged: enregistrement
-                            ? null
-                            : (value) {
-                                if (value != null) {
-                                  setDlgState(() => operateur = value);
-                                }
-                              },
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: telephoneCtrl,
-                        keyboardType: TextInputType.phone,
-                        decoration: const InputDecoration(
-                          labelText: 'Téléphone du payeur *',
-                          hintText: 'Ex. 70 00 00 00',
-                        ),
-                      ),
-                    ],
-                  ],
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) {
+      return StatefulBuilder(
+        builder: (ctx, setDlgState) {
+          return AlertDialog(
+            title: Text('Encaisser ${ticket.numeroTicket}'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Patient : ${ticket.patientNom}'),
+                Text('Prestation : ${ticket.prestation}'),
+                const SizedBox(height: 8),
+                Text(
+                  'Montant à payer : ${ticket.montantFcfa} FCFA',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: enregistrement
-                      ? null
-                      : () => Navigator.of(ctx).pop(),
-                  child: const Text('Annuler'),
-                ),
-                FilledButton(
-                  onPressed: enregistrement
-                      ? null
-                      : () async {
-                          if (mode == 'MOBILE_MONEY' &&
-                              telephoneCtrl.text.trim().isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Saisis le téléphone du payeur.',
-                                ),
-                              ),
-                            );
-                            return;
-                          }
-
-                          setDlgState(() => enregistrement = true);
-
-                          try {
-                            final paye = await _service.encaisserTicket(
-                              session: widget.session,
-                              ticket: ticket,
-                              modePaiement: mode,
-                              operateurMobile: mode == 'MOBILE_MONEY'
-                                  ? operateur
-                                  : null,
-                              telephonePayeur: mode == 'MOBILE_MONEY'
-                                  ? telephoneCtrl.text.trim()
-                                  : null,
-                            );
-
-                            if (!ctx.mounted) return;
-                            Navigator.of(ctx).pop();
-                            await _charger();
-
-                            if (!mounted) return;
-
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                backgroundColor: SiraSanteTheme.succes,
-                                content: Text(
-                                  'Paiement enregistré : '
-                                  '${paye.referencePaiement ?? ''}',
-                                ),
-                              ),
-                            );
-                          } catch (e) {
-                            if (!ctx.mounted) return;
-
-                            setDlgState(() => enregistrement = false);
-
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(e.toString())),
-                            );
-                          }
-                        },
-                  child: enregistrement
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                          ),
-                        )
-                      : const Text('Confirmer le paiement'),
-                ),
+                const SizedBox(height: 12),
+                const Text('Mode de paiement : Espèces'),
               ],
-            );
-          },
-        );
-      },
-    );
+            ),
+            actions: [
+              TextButton(
+                onPressed: enregistrement
+                    ? null
+                    : () => Navigator.of(ctx).pop(),
+                child: const Text('Annuler'),
+              ),
+              FilledButton(
+                onPressed: enregistrement
+                    ? null
+                    : () async {
+                        setDlgState(() => enregistrement = true);
 
-    telephoneCtrl.dispose();
-  }
+                        try {
+                          final paye = await _service.encaisserTicket(
+                            session: widget.session,
+                            ticket: ticket,
+                          );
+
+                          if (!ctx.mounted) return;
+                          Navigator.of(ctx).pop();
+
+                          await _charger();
+
+                          if (!mounted) return;
+
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              backgroundColor: SiraSanteTheme.succes,
+                              content: Text(
+                                'Paiement enregistré : '
+                                '${paye.referencePaiement ?? ''}',
+                              ),
+                            ),
+                          );
+                        } catch (e) {
+                          if (!ctx.mounted) return;
+
+                          setDlgState(() => enregistrement = false);
+
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(e.toString())),
+                          );
+                        }
+                      },
+                child: enregistrement
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Confirmer le paiement'),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+}
 
   @override
   Widget build(BuildContext context) {

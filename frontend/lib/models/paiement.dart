@@ -4,10 +4,9 @@ class TicketPaiement {
   final String patientNom;
   final String prestation;
   final int montantFcfa;
-  final String statut; // EN_ATTENTE ou PAYE
-  final String? modePaiement; // ESPECES ou MOBILE_MONEY
-  final String? operateurMobile; // ORANGE_MONEY, MOOV_MONEY, WAVE
-  final String? referencePaiement; // REC-AAAA-NNNNN ou MM-AAAA-NNNNN
+  final String statut;
+  final String? modePaiement;
+  final String? referencePaiement;
   final bool synchronise;
 
   const TicketPaiement({
@@ -18,7 +17,6 @@ class TicketPaiement {
     required this.montantFcfa,
     this.statut = 'EN_ATTENTE',
     this.modePaiement,
-    this.operateurMobile,
     this.referencePaiement,
     this.synchronise = true,
   });
@@ -28,7 +26,6 @@ class TicketPaiement {
   TicketPaiement copyWith({
     String? statut,
     String? modePaiement,
-    String? operateurMobile,
     String? referencePaiement,
     bool? synchronise,
   }) {
@@ -40,7 +37,6 @@ class TicketPaiement {
       montantFcfa: montantFcfa,
       statut: statut ?? this.statut,
       modePaiement: modePaiement ?? this.modePaiement,
-      operateurMobile: operateurMobile ?? this.operateurMobile,
       referencePaiement: referencePaiement ?? this.referencePaiement,
       synchronise: synchronise ?? this.synchronise,
     );
@@ -58,7 +54,6 @@ class TicketPaiement {
       montantFcfa: _toInt(json['montant'] ?? json['montant_fcfa'], 0),
       statut: (json['statut'] ?? json['status'] ?? 'EN_ATTENTE').toString(),
       modePaiement: json['mode_paiement']?.toString(),
-      operateurMobile: json['operateur_mobile']?.toString(),
       referencePaiement: json['reference_paiement']?.toString(),
       synchronise: json['synchronise'] is bool
           ? json['synchronise'] as bool
@@ -75,21 +70,17 @@ class TicketPaiement {
       'montant_fcfa': montantFcfa,
       'statut': statut,
       if (modePaiement != null) 'mode_paiement': modePaiement,
-      if (operateurMobile != null) 'operateur_mobile': operateurMobile,
       if (referencePaiement != null) 'reference_paiement': referencePaiement,
       'synchronise': synchronise,
     };
   }
 
   static int _toInt(dynamic val, int defaut) {
-  if (val is int) return val;
-
-  if (val is num) return val.toInt();
-
-  if (val is String) {
-    return double.tryParse(val)?.toInt() ?? defaut;
+    if (val is int) return val;
+    if (val is num) return val.toInt();
+    if (val is String) {
+      return double.tryParse(val)?.toInt() ?? defaut;
+    }
+    return defaut;
   }
-
-  return defaut;
-}
 }
