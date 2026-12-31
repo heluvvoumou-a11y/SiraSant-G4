@@ -8,6 +8,7 @@ User = get_user_model()
 
 ROLES_AUTORISES_STOCK = {
     User.Role.ADMIN,
+    User.Role.GERANT_PHARMACIE,
     User.Role.MEDECIN_CHEF,
     User.Role.INFIRMIER,
     User.Role.SAGE_FEMME,
