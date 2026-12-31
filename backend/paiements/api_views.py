@@ -10,11 +10,7 @@ from accounts.audit import enregistrer_action
 from accounts.models import JournalAction, User
 from patients.models import Patient, Visite
 
-from .forms import (
-    TicketCreationForm,
-    PaiementEspecesForm,
-    PaiementMobileMoneyForm,
-)
+from .forms import TicketCreationForm, PaiementEspecesForm
 from .models import Ticket, Paiement, Prestation
 
 
@@ -42,12 +38,6 @@ def _ticket_en_json(ticket):
         "montant_fcfa": str(ticket.montant),
         "statut": ticket.statut,
         "mode_paiement": paiement.mode_paiement if paiement else None,
-        "operateur_mobile": (
-            paiement.operateur_mobile_money if paiement else None
-        ),
-        "reference_paiement": (
-            paiement.reference_transaction if paiement else None
-        ),
         "reference_recu": paiement.reference_recu if paiement else None,
     }
 
@@ -171,23 +161,22 @@ def api_payer_ticket_view(request, ticket_id):
 
     ticket = get_object_or_404(Ticket, pk=ticket_id)
 
-    mode = request.data.get("mode_paiement")
-
-    if mode == Paiement.ModePaiement.ESPECES:
-        form = PaiementEspecesForm(
-            request.data,
-            ticket=ticket,
-        )
-    elif mode == Paiement.ModePaiement.MOBILE_MONEY:
-        form = PaiementMobileMoneyForm(
-            request.data,
-            ticket=ticket,
-        )
-    else:
+    if ticket.statut == Ticket.Statut.PAYE:
         return Response(
-            {"mode_paiement": "Mode de paiement invalide."},
+            {"detail": "Ce ticket est déjà payé."},
             status=status.HTTP_400_BAD_REQUEST,
         )
+
+    if ticket.statut == Ticket.Statut.ANNULE:
+        return Response(
+            {"detail": "Ce ticket est annulé."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    form = PaiementEspecesForm(
+        request.data,
+        ticket=ticket,
+    )
 
     if not form.is_valid():
         return Response(
@@ -198,7 +187,8 @@ def api_payer_ticket_view(request, ticket_id):
     with transaction.atomic():
         paiement = form.save(commit=False)
         paiement.ticket = ticket
-        paiement.mode_paiement = mode
+        paiement.mode_paiement = Paiement.ModePaiement.ESPECES
+        paiement.statut_transaction = Paiement.StatutTransaction.CONFIRME
         paiement.caissier = request.user
         paiement.save()
 
@@ -206,7 +196,7 @@ def api_payer_ticket_view(request, ticket_id):
             request=request,
             action=JournalAction.TypeAction.AUTRE,
             cible=f"Ticket {ticket.numero_ticket}",
-            details="Encaissement d'un paiement",
+            details="Encaissement d'un paiement en espèces",
         )
 
     ticket.refresh_from_db()
@@ -216,7 +206,6 @@ def api_payer_ticket_view(request, ticket_id):
             "message": "Paiement enregistré avec succès.",
             "ticket": _ticket_en_json(ticket),
             "reference_recu": paiement.reference_recu,
-            "reference_transaction": paiement.reference_transaction,
         },
         status=status.HTTP_201_CREATED,
     )

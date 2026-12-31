@@ -13,9 +13,7 @@ class PaiementService {
     if (token == null ||
         token.isEmpty ||
         token.startsWith('local-session-')) {
-      throw Exception(
-        'Session invalide. Veuillez vous reconnecter.',
-      );
+      throw Exception('Session invalide. Veuillez vous reconnecter.');
     }
 
     return {
@@ -38,8 +36,7 @@ class PaiementService {
       data = response.body;
     }
 
-    if (response.statusCode < 200 ||
-        response.statusCode >= 300) {
+    if (response.statusCode < 200 || response.statusCode >= 300) {
       String message;
 
       if (data is Map<String, dynamic>) {
@@ -76,18 +73,13 @@ class PaiementService {
       throw Exception('Format de tickets invalide.');
     }
 
-    return data
-        .whereType<Map<String, dynamic>>()
-        .map((json) {
-          return TicketPaiement.fromJson({
-            ...json,
-            'montant': json['montant_fcfa'],
-            'reference_paiement':
-                json['reference_recu'] ??
-                json['reference_transaction'],
-          });
-        })
-        .toList();
+    return data.whereType<Map<String, dynamic>>().map((json) {
+      return TicketPaiement.fromJson({
+        ...json,
+        'montant': json['montant_fcfa'],
+        'reference_paiement': json['reference_recu'],
+      });
+    }).toList();
   }
 
   Future<Map<String, dynamic>> chargerOptions(
@@ -142,29 +134,15 @@ class PaiementService {
   Future<TicketPaiement> encaisserTicket({
     required UtilisateurSession session,
     required TicketPaiement ticket,
-    required String modePaiement,
-    String? operateurMobile,
-    String? telephonePayeur,
   }) async {
-    final datePaiement = DateTime.now().toIso8601String();
-
     final donnees = <String, dynamic>{
-      'mode_paiement': modePaiement,
       'montant_paye': ticket.montantFcfa.toString(),
-      'date_paiement': datePaiement,
+      'date_paiement': DateTime.now().toIso8601String(),
     };
-
-    if (modePaiement == 'MOBILE_MONEY') {
-      donnees['operateur_mobile_money'] = operateurMobile;
-      donnees['telephone_payeur'] = telephonePayeur;
-      donnees['statut_transaction'] = 'CONFIRME';
-    }
 
     final response = await http
         .post(
-          Uri.parse(
-            _url('/paiements/tickets/${ticket.id}/payer/'),
-          ),
+          Uri.parse(_url('/paiements/tickets/${ticket.id}/payer/')),
           headers: _headers(session),
           body: jsonEncode(donnees),
         )
@@ -177,15 +155,12 @@ class PaiementService {
       throw Exception('Réponse de paiement invalide.');
     }
 
-    final ticketJson =
-        data['ticket'] as Map<String, dynamic>;
+    final ticketJson = data['ticket'] as Map<String, dynamic>;
 
     return TicketPaiement.fromJson({
       ...ticketJson,
       'montant': ticketJson['montant_fcfa'],
-      'reference_paiement':
-          data['reference_recu'] ??
-          data['reference_transaction'],
+      'reference_paiement': data['reference_recu'],
     });
   }
 }
