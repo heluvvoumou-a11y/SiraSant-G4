@@ -223,6 +223,7 @@ def alertes_stock_peremption_view(request):
         "medicament"
     ).filter(
         medicament__actif=True,
+        quantite__gt=0,
         date_peremption__lt=date_limite_60j,
     )
 

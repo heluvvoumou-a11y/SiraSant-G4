@@ -5,7 +5,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from patients.models import Patient
-from .models import Medicament, MouvementStock
+from datetime import timedelta
+from .models import LotMedicament, Medicament, MouvementStock
 
 User = get_user_model()
 
@@ -133,3 +134,73 @@ class StockMedicamentsTest(TestCase):
         self.medicament.refresh_from_db()
         self.assertEqual(self.medicament.quantite_stock, 20)
         self.assertEqual(MouvementStock.objects.count(), 0)
+    def test_gerant_pharmacie_a_acces_aux_vues_stock(self):
+        gerant = User.objects.create_user(
+            username="gerant_stock",
+            password="Password123!",
+            role=User.Role.GERANT_PHARMACIE,
+        )
+        self.client.force_login(gerant)
+        for route in (
+            "stock:tableau_bord",
+            "stock:entree_stock",
+            "stock:sortie_stock",
+            "stock:alertes",
+        ):
+            response = self.client.get(reverse(route))
+            self.assertEqual(response.status_code, 200)
+
+    def test_sortie_consomme_les_lots_en_fefo(self):
+        today = timezone.localdate()
+        lot_proche = LotMedicament.objects.create(
+            medicament=self.medicament,
+            numero_lot="LOT-PROCHE",
+            quantite=10,
+            date_peremption=today + timedelta(days=15),
+        )
+        lot_lointain = LotMedicament.objects.create(
+            medicament=self.medicament,
+            numero_lot="LOT-LOINTAIN",
+            quantite=10,
+            date_peremption=today + timedelta(days=180),
+        )
+
+        MouvementStock.objects.create(
+            medicament=self.medicament,
+            type_mouvement=MouvementStock.TypeMouvement.SORTIE,
+            quantite=12,
+            effectue_par=self.infirmier,
+        )
+
+        lot_proche.refresh_from_db()
+        lot_lointain.refresh_from_db()
+        self.medicament.refresh_from_db()
+        self.assertEqual(lot_proche.quantite, 0)
+        self.assertEqual(lot_lointain.quantite, 8)
+        self.assertEqual(self.medicament.quantite_stock, 8)
+
+    def test_alertes_peremption_excluent_les_lots_epuises(self):
+        today = timezone.localdate()
+        LotMedicament.objects.create(
+            medicament=self.medicament,
+            numero_lot="LOT-VIDE",
+            quantite=0,
+            date_peremption=today + timedelta(days=10),
+        )
+        lot_actif = LotMedicament.objects.create(
+            medicament=self.medicament,
+            numero_lot="LOT-ACTIF",
+            quantite=5,
+            date_peremption=today + timedelta(days=20),
+        )
+
+        gerant = User.objects.create_user(
+            username="gerant_alertes",
+            password="Password123!",
+            role=User.Role.GERANT_PHARMACIE,
+        )
+        self.client.force_login(gerant)
+        response = self.client.get(reverse("stock:alertes"))
+        self.assertEqual(response.status_code, 200)
+        lots_ctx = list(response.context["lots_alerte_peremption"])
+        self.assertEqual(lots_ctx, [lot_actif])
