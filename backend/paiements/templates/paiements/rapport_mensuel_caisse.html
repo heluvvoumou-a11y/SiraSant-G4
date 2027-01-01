@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2>Rapport mensuel de caisse</h2>
+
+    <form method="get" class="row g-3 mb-4">
+        <div class="col-md-4">
+            <label for="mois" class="form-label">Mois</label>
+            <select name="mois" id="mois" class="form-select">
+                {% for numero, nom in mois_options %}
+                    <option value="{{ numero }}" {% if mois == numero %}selected{% endif %}>
+                        {{ nom }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="col-md-4">
+            <label for="annee" class="form-label">Année</label>
+            <input type="number" name="annee" id="annee"
+                   class="form-control" value="{{ annee }}"
+                   min="2000" max="2100">
+        </div>
+
+        <div class="col-md-4 d-flex align-items-end">
+            <button type="submit" class="btn btn-primary">
+                Afficher le rapport
+            </button>
+        </div>
+    </form>
+
+    <h4>Résumé du mois</h4>
+    <div class="table-responsive mb-4">
+        <table class="table table-bordered">
+            <tbody>
+                <tr>
+                    <th>Total des recettes en espèces</th>
+                    <td>{{ total_recettes|floatformat:2 }} FCFA</td>
+                </tr>
+                <tr>
+                    <th>Nombre de paiements confirmés</th>
+                    <td>{{ nombre_paiements }}</td>
+                </tr>
+                <tr>
+                    <th>Nombre de clôtures</th>
+                    <td>{{ nombre_clotures }}</td>
+                </tr>
+                <tr>
+                    <th>Total net des écarts</th>
+                    <td>{{ total_ecarts|floatformat:2 }} FCFA</td>
+                </tr>
+                <tr>
+                    <th>Total absolu des écarts</th>
+                    <td>{{ total_ecarts_absolus|floatformat:2 }} FCFA</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <h4>Recettes journalières</h4>
+    {% if recettes_journalieres %}
+        <div class="table-responsive mb-4">
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Nombre de paiements</th>
+                        <th>Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ligne in recettes_journalieres %}
+                        <tr>
+                            <td>{{ ligne.date_paiement__date|date:"d/m/Y" }}</td>
+                            <td>{{ ligne.nombre }}</td>
+                            <td>{{ ligne.total|floatformat:2 }} FCFA</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p>Aucune recette enregistrée pour ce mois.</p>
+    {% endif %}
+
+    <h4>Recettes par caissier</h4>
+    {% if recettes_caissiers %}
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th>Caissier</th>
+                        <th>Nombre de paiements</th>
+                        <th>Total encaissé</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ligne in recettes_caissiers %}
+                        <tr>
+                            <td>
+                                {{ ligne.caissier__first_name }}
+                                {{ ligne.caissier__last_name }}
+                                ({{ ligne.caissier__username }})
+                            </td>
+                            <td>{{ ligne.nombre }}</td>
+                            <td>{{ ligne.total|floatformat:2 }} FCFA</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p>Aucun paiement par caissier pour ce mois.</p>
+    {% endif %}
+</div>
+{% endblock %}

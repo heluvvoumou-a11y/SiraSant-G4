@@ -8,8 +8,13 @@
     <h1>Reçu de paiement — {{ paiement.reference_recu }}</h1>
 
     <p>
-        <a href="{% url 'paiements:detail_ticket' ticket.pk %}">← Voir le ticket {{ ticket.numero_ticket }}</a> |
-        <a href="{% url 'paiements:liste_tickets' %}">Liste des tickets</a>
+        <a href="{% url 'paiements:detail_ticket' ticket.pk %}">
+            ← Voir le ticket {{ ticket.numero_ticket }}
+        </a>
+        |
+        <a href="{% url 'paiements:liste_tickets' %}">
+            Liste des tickets
+        </a>
     </p>
 
     {% if messages %}
@@ -21,23 +26,29 @@
     {% endif %}
 
     <ul>
-        <li><strong>Référence du reçu :</strong> {{ paiement.reference_recu }}</li>
+        <li>
+            <strong>Référence du reçu :</strong>
+            {{ paiement.reference_recu }}
+        </li>
         <li><strong>Numéro de ticket :</strong> {{ ticket.numero_ticket }}</li>
         <li><strong>Patient :</strong> {{ ticket.patient }}</li>
-        <li><strong>Visite :</strong> Visite #{{ ticket.visite.pk }} ({{ ticket.visite.get_service_display }})</li>
+        <li>
+            <strong>Visite :</strong>
+            Visite #{{ ticket.visite.pk }}
+            ({{ ticket.visite.get_service_display }})
+        </li>
         <li><strong>Prestation :</strong> {{ ticket.prestation.libelle }}</li>
-        <li><strong>Mode de paiement :</strong> {{ paiement.get_mode_paiement_display }}</li>
-        {% if paiement.mode_paiement == "MOBILE_MONEY" %}
-            <li><strong>Opérateur :</strong> {{ paiement.get_operateur_mobile_money_display }}</li>
-            <li><strong>Téléphone payeur :</strong> {{ paiement.telephone_payeur }}</li>
-            <li><strong>Référence de transaction :</strong> {{ paiement.reference_transaction }}</li>
-        {% endif %}
-        <li><strong>Statut de transaction :</strong> {{ paiement.get_statut_transaction_display }}</li>
+        <li>
+            <strong>Mode de paiement :</strong>
+            {{ paiement.get_mode_paiement_display }}
+        </li>
+        <li>
+            <strong>Statut de transaction :</strong>
+            {{ paiement.get_statut_transaction_display }}
+        </li>
         <li><strong>Montant du ticket :</strong> {{ ticket.montant }} FCFA</li>
         <li><strong>Montant encaissé :</strong> {{ paiement.montant_paye }} FCFA</li>
-        {% if paiement.mode_paiement == "ESPECES" %}
-            <li><strong>Monnaie rendue :</strong> {{ paiement.monnaie_rendue }} FCFA</li>
-        {% endif %}
+        <li><strong>Monnaie rendue :</strong> {{ paiement.monnaie_rendue }} FCFA</li>
         <li><strong>Caissier :</strong> {{ paiement.caissier }}</li>
         <li><strong>Date de paiement :</strong> {{ paiement.date_paiement }}</li>
     </ul>

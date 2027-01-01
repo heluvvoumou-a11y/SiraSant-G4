@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2>Historique des clôtures de caisse</h2>
+
+    {% if clotures %}
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Caissier</th>
+                        <th>Total attendu</th>
+                        <th>Montant déclaré</th>
+                        <th>Écart</th>
+                        <th>Motif</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for cloture in clotures %}
+                        <tr>
+                            <td>{{ cloture.date_cloture|date:"d/m/Y" }}</td>
+                            <td>{{ cloture.caissier }}</td>
+                            <td>{{ cloture.total_attendu|floatformat:2 }}</td>
+                            <td>{{ cloture.montant_declare|floatformat:2 }}</td>
+                            <td>{{ cloture.ecart|floatformat:2 }}</td>
+                            <td>{{ cloture.motif_ecart|default:"—" }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p>Aucune clôture enregistrée pour le moment.</p>
+    {% endif %}
+</div>
+{% endblock %}

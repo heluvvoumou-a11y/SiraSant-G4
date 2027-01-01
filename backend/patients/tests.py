@@ -195,27 +195,10 @@ class SaisieConsultationUS09Test(TestCase):
         self.assertEqual(str(consultation.temperature), "38.7")
         self.assertEqual(consultation.tension, "120/80")
 
-    def test_blocage_consultation_si_visite_non_payee_sans_urgence(self):
+    def test_blocage_consultation_urgence_sans_autorisation_medecin_chef(self):
         self.client.login(username="infirmier_t19", password="Password123!")
         url = reverse("patients:creer_consultation", args=[self.patient.pk])
-        response = self.client.post(
-            url,
-            data={
-                "visite": self.visite_non_payee.pk,
-                "motif": "Douleur abdominale",
-                "poids": "65.0",
-                "temperature": "37.2",
-                "tension": "115/75",
-                "statut": "BROUILLON",
-            },
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(self.patient.consultations.count(), 0)
-        self.assertContains(response, "n&#x27;est pas payée")
 
-    def test_autorisation_consultation_via_exception_urgence(self):
-        self.client.login(username="infirmier_t19", password="Password123!")
-        url = reverse("patients:creer_consultation", args=[self.patient.pk])
         response = self.client.post(
             url,
             data={
@@ -228,5 +211,6 @@ class SaisieConsultationUS09Test(TestCase):
                 "statut": "BROUILLON",
             },
         )
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(self.patient.consultations.count(), 1)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.patient.consultations.count(), 0)

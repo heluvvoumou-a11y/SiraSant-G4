@@ -15,6 +15,9 @@ from stock.models import Medicament
 from .audit import enregistrer_action
 from .models import JournalAction
 
+from patients.models import Patient, Visite, Consultation
+from stock.models import Medicament, MouvementStock
+
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
@@ -71,36 +74,80 @@ def api_connexion_view(request):
 def api_dashboard_view(request):
     aujourd_hui = timezone.localdate()
 
-    total_patients = Patient.objects.count()
+    # Déterminer le rôle de l'utilisateur
+    role = "ADMIN" if request.user.is_superuser else request.user.role
+
+    # Indicateurs généraux : accessibles à tous les utilisateurs connectés
+    patients_recus_jour = Visite.objects.filter(
+        date_heure__date=aujourd_hui
+    ).values("patient_id").distinct().count()
 
     consultations_jour = Consultation.objects.filter(
         date_consultation__date=aujourd_hui,
         statut=Consultation.Statut.VALIDEE,
     ).count()
 
-    tickets_en_attente = Ticket.objects.filter(
-        statut=Ticket.Statut.EN_ATTENTE
-    ).count()
+    # Indicateurs des tickets
+    roles_tickets = {
+        "ADMIN",
+        "MEDECIN_CHEF",
+        "RECEPTIONNISTE",
+        "CAISSIER",
+    }
 
-    recettes = Paiement.objects.filter(
-        statut_transaction=Paiement.StatutTransaction.CONFIRME,
-        date_paiement__date=aujourd_hui,
-    ).aggregate(total=Sum("montant_paye"))
+    tickets_en_attente = None
+    if role in roles_tickets:
+        tickets_en_attente = Ticket.objects.filter(
+            statut=Ticket.Statut.EN_ATTENTE
+        ).count()
 
-    recettes_jour_fcfa = recettes["total"] or 0
+    # Indicateurs financiers
+    roles_finances = {
+        "ADMIN",
+        "MEDECIN_CHEF",
+        "CAISSIER",
+    }
 
-    medicaments_en_alerte = Medicament.objects.filter(
-        actif=True,
-        quantite_stock__lte=F("seuil_alerte"),
-    ).count()
+    recettes_jour_fcfa = None
+    if role in roles_finances:
+        recettes = Paiement.objects.filter(
+            mode_paiement=Paiement.ModePaiement.ESPECES,
+            statut_transaction=Paiement.StatutTransaction.CONFIRME,
+            date_paiement__date=aujourd_hui,
+        ).aggregate(total=Sum("montant_paye"))
+
+        recettes_jour_fcfa = recettes["total"] or 0
+
+    # Indicateurs du stock
+    roles_stock = {
+        "ADMIN",
+        "MEDECIN_CHEF",
+        "INFIRMIER",
+        "SAGE_FEMME",
+        "GERANT_PHARMACIE",
+    }
+
+    medicaments_en_alerte = None
+    mouvements_stock_jour = None
+
+    if role in roles_stock:
+        medicaments_en_alerte = Medicament.objects.filter(
+            actif=True,
+            quantite_stock__lte=F("seuil_alerte"),
+        ).count()
+
+        mouvements_stock_jour = MouvementStock.objects.filter(
+            date_mouvement__date=aujourd_hui
+        ).count()
 
     return Response(
         {
-            "total_patients": total_patients,
+            "patients_recus_jour": patients_recus_jour,
             "consultations_jour": consultations_jour,
             "tickets_en_attente": tickets_en_attente,
             "recettes_jour_fcfa": recettes_jour_fcfa,
             "medicaments_en_alerte": medicaments_en_alerte,
+            "mouvements_stock_jour": mouvements_stock_jour,
         },
         status=status.HTTP_200_OK,
     )

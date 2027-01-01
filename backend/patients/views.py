@@ -9,8 +9,13 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from django.utils import timezone
 
-from accounts.permissions import roles_requis
+from accounts.permissions import (
+    caisse_requis,
+    medecin_chef_requis,
+    roles_requis,
+)
 
 from .forms import (
     AvenantConsultationForm,
@@ -324,15 +329,17 @@ def suivi_cpn_view(request, patient_id, cpn_id):
 )
 def creer_consultation_view(request, patient_id):
     patient = get_object_or_404(Patient, pk=patient_id)
+
     visite_id = request.GET.get("visite")
     initial_data = {}
 
     if visite_id and visite_id.isdigit():
-        visite_preselect = patient.visites.filter(pk=int(visite_id)).first()
+        visite_preselect = patient.visites.filter(
+            pk=int(visite_id)
+        ).first()
+
         if visite_preselect:
             initial_data["visite"] = visite_preselect.pk
-            if visite_preselect.service == Visite.Service.URGENCE:
-                initial_data["exception_urgence"] = True
 
     if request.method == "POST":
         form = ConsultationForm(
@@ -340,6 +347,7 @@ def creer_consultation_view(request, patient_id):
             patient=patient,
             user=request.user,
         )
+
         if form.is_valid():
             consultation = form.save(commit=False)
             consultation.patient = patient
@@ -351,7 +359,10 @@ def creer_consultation_view(request, patient_id):
 
             consultation.save()
 
-            if consultation.visite and consultation.visite.statut == Visite.Statut.EN_ATTENTE:
+            if (
+                consultation.visite
+                and consultation.visite.statut == Visite.Statut.EN_ATTENTE
+            ):
                 consultation.visite.statut = Visite.Statut.EN_COURS
                 consultation.visite.save(update_fields=["statut"])
 
@@ -362,14 +373,20 @@ def creer_consultation_view(request, patient_id):
                 cible=patient.numero_dossier,
                 details=(
                     f"Création consultation #{consultation.pk} "
-                    f"(visite #{consultation.visite_id or 'aucune'}, {consultation.get_statut_display()})."
+                    f"(visite #{consultation.visite_id}, "
+                    f"{consultation.get_statut_display()})."
                 ),
             )
+
             messages.success(
                 request,
-                f"Consultation #{consultation.pk} enregistrée ({consultation.get_statut_display()}).",
+                f"Consultation #{consultation.pk} enregistrée "
+                f"({consultation.get_statut_display()}).",
             )
-            return redirect("patients:detail_patient", patient_id=patient.pk)
+            return redirect(
+                "patients:detail_patient",
+                patient_id=patient.pk,
+            )
     else:
         form = ConsultationForm(
             patient=patient,

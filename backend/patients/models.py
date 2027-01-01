@@ -126,7 +126,6 @@ class Patient(models.Model):
             raise IntegrityError("Impossible de générer un numéro de dossier unique.")
         return super().save(*args, **kwargs)
 
-
 class Visite(models.Model):
 
     class Service(models.TextChoices):
@@ -176,18 +175,60 @@ class Visite(models.Model):
         verbose_name="Agent d'accueil",
     )
 
+    # Autorisation du paiement différé pour les urgences
+    paiement_differe_autorise = models.BooleanField(
+        default=False,
+        verbose_name="Paiement différé autorisé",
+    )
+    engagement_paiement = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="Engagement de paiement",
+    )
+    autorise_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="urgences_autorisees",
+        verbose_name="Autorisé par",
+    )
+    date_autorisation = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Date d'autorisation",
+    )
+
     class Meta:
         ordering = ["-date_heure", "-id"]
         verbose_name = "Visite"
         verbose_name_plural = "Visites"
 
     def __str__(self):
-        etat_paiement = "Payée" if self.est_payee else ("Urgence" if self.service == self.Service.URGENCE else "Non payée")
-        return f"Visite #{self.pk} - {self.patient.numero_dossier} ({self.get_service_display()} - {etat_paiement})"
+        etat_paiement = (
+            "Payée"
+            if self.est_payee
+            else (
+                "Urgence"
+                if self.service == self.Service.URGENCE
+                else "Non payée"
+            )
+        )
+        return (
+            f"Visite #{self.pk} - {self.patient.numero_dossier} "
+            f"({self.get_service_display()} - {etat_paiement})"
+        )
 
     @property
     def est_autorisee_consultation(self):
-        return bool(self.est_payee or self.service == self.Service.URGENCE)
+        autorisation_urgence_valide = (
+            self.service == self.Service.URGENCE
+            and self.paiement_differe_autorise
+            and bool(self.engagement_paiement.strip())
+            and self.autorise_par_id is not None
+            and self.date_autorisation is not None
+        )
+        return bool(self.est_payee or autorisation_urgence_valide)
 
 
 class RendezVousCPN(models.Model):
@@ -340,7 +381,7 @@ class Consultation(models.Model):
     )
     exception_urgence = models.BooleanField(
         default=False,
-        verbose_name="Exception d'urgence (dispense de paiement préalable)",
+        verbose_name="Exception d'urgence",
     )
     diagnostic = models.TextField(
         blank=True,
@@ -374,6 +415,14 @@ class Consultation(models.Model):
         null=True,
         blank=True,
         verbose_name="Date de validation",
+    )
+    valide_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="consultations_validees",
+        verbose_name="Validée par",
     )
 
     class Meta:

@@ -4,7 +4,7 @@ from django import forms
 from django.utils import timezone
 
 from patients.models import Patient, Visite
-from .models import Paiement, Prestation, Ticket
+from .models import ClotureCaisse, Paiement, Prestation, Ticket
 
 
 class TicketCreationForm(forms.ModelForm):
@@ -106,3 +106,28 @@ class PaiementEspecesForm(forms.ModelForm):
             )
 
         return montant
+
+
+class ClotureCaisseForm(forms.ModelForm):
+    class Meta:
+        model = ClotureCaisse
+        fields = ["montant_declare", "motif_ecart"]
+        widgets = {
+            "montant_declare": forms.NumberInput(
+                attrs={
+                    "min": "0",
+                    "step": "0.01",
+                    "placeholder": "Montant réellement déclaré",
+                }
+            ),
+            "motif_ecart": forms.Textarea(
+                attrs={
+                    "rows": 3,
+                    "placeholder": "Expliquez l'écart, s'il y en a un",
+                }
+            ),
+        }
+        labels = {
+            "montant_declare": "Montant déclaré (FCFA)",
+            "motif_ecart": "Motif de l'écart",
+        }    
