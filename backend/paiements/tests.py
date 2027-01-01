@@ -112,6 +112,8 @@ class GenerationTicketTest(TestCase):
         self.assertEqual(Ticket.objects.count(), 1)
         ticket = Ticket.objects.first()
         self.assertEqual(ticket.montant, Decimal("2500.00"))
+
+
 class PaiementEspecesTest(TestCase):
     def setUp(self):
         self.caissier = User.objects.create_user(
@@ -218,3 +220,78 @@ class PaiementEspecesTest(TestCase):
         self.client.force_login(self.receptionniste)
         reponse = self.client.get(url)
         self.assertEqual(reponse.status_code, 403)
+        
+class AutorisationUrgenceTest(TestCase):
+    def setUp(self):
+        self.medecin_chef = User.objects.create_user(
+            username="chef_urgence_test",
+            password="Password123!",
+            role=User.Role.MEDECIN_CHEF,
+        )
+
+        self.infirmier = User.objects.create_user(
+            username="infirmier_urgence_test",
+            password="Password123!",
+            role=User.Role.INFIRMIER,
+        )
+
+        self.receptionniste = User.objects.create_user(
+            username="recep_urgence_test",
+            password="Password123!",
+            role=User.Role.RECEPTIONNISTE,
+        )
+
+        self.patient = Patient.objects.create(
+            nom="Traore",
+            prenom="Moussa",
+            sexe=Patient.Sexe.MASCULIN,
+            age_declare=28,
+            cree_par=self.receptionniste,
+        )
+
+        self.visite = Visite.objects.create(
+            patient=self.patient,
+            service=Visite.Service.URGENCE,
+            agent_accueil=self.receptionniste,
+        )
+
+        self.url = reverse(
+            "paiements:autoriser_paiement_differe_urgence",
+            kwargs={"visite_id": self.visite.pk},
+        )
+
+    def test_medecin_chef_peut_autoriser_paiement_differe(self):
+        self.client.force_login(self.medecin_chef)
+
+        response = self.client.post(
+            self.url,
+            {"engagement_paiement": "Paiement prévu après prise en charge"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        self.visite.refresh_from_db()
+
+        self.assertTrue(self.visite.paiement_differe_autorise)
+        self.assertEqual(
+            self.visite.engagement_paiement,
+            "Paiement prévu après prise en charge",
+        )
+        self.assertEqual(self.visite.autorise_par, self.medecin_chef)
+        self.assertIsNotNone(self.visite.date_autorisation)
+        self.assertTrue(self.visite.est_autorisee_consultation)
+
+    def test_infirmier_ne_peut_pas_autoriser_paiement_differe(self):
+        self.client.force_login(self.infirmier)
+
+        response = self.client.post(
+            self.url,
+            {"engagement_paiement": "Engagement de test"},
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        self.visite.refresh_from_db()
+
+        self.assertFalse(self.visite.paiement_differe_autorise)
+        self.assertIsNone(self.visite.autorise_par)

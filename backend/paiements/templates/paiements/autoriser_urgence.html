@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container mt-4">
+    <h2>Autorisation de paiement différé - Urgence</h2>
+    <div class="card mt-3">
+        <div class="card-body">
+            <p>
+                <strong>Patient :</strong>
+                {{ visite.patient.nom }} {{ visite.patient.prenom }}
+            </p>
+            <p>
+                <strong>Dossier :</strong>
+                {{ visite.patient.numero_dossier }}
+            </p>
+            <p>
+                <strong>Service :</strong>
+                {{ visite.get_service_display }}
+            </p>
+            <form method="post">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label for="engagement_paiement" class="form-label">
+                        Engagement de paiement
+                    </label>
+                    <textarea
+                        id="engagement_paiement"
+                        name="engagement_paiement"
+                        class="form-control"
+                        rows="4"
+                        required
+                    ></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">
+                    Autoriser le paiement différé
+                </button>
+                <a
+                    href="{% url 'patients:detail_patient' visite.patient_id %}"
+                    class="btn btn-secondary"
+                >
+                    Annuler
+                </a>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

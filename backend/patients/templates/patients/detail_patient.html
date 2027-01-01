@@ -1,49 +1,37 @@
 {% extends "base.html" %}
-
 {% block title %}Dossier {{ patient.numero_dossier }} - SiraSanté{% endblock %}
-
 {% block content %}
     <h1>Dossier patient : {{ patient.numero_dossier }}</h1>
-
     <div class="actions">
         <a href="{% url 'patients:liste_patients' %}">← Retour à la liste des patients</a>
-
         {% if request.user.is_superuser or request.user.role == "ADMIN" or request.user.role == "MEDECIN_CHEF" or request.user.role == "RECEPTIONNISTE" %}
             <a href="{% url 'patients:creer_patient' %}">+ Nouveau dossier patient</a>
             <a href="{% url 'patients:creer_visite' patient.pk %}">+ Nouvelle visite</a>
         {% endif %}
-
         {% if request.user.is_superuser or request.user.role == "ADMIN" or request.user.role == "MEDECIN_CHEF" or request.user.role == "INFIRMIER" %}
             <a href="{% url 'patients:creer_consultation' patient.pk %}">+ Nouvelle consultation</a>
         {% endif %}
-
         {% if request.user.is_superuser or request.user.role == "ADMIN" or request.user.role == "MEDECIN_CHEF" or request.user.role == "SAGE_FEMME" %}
             <a href="{% url 'patients:programmer_cpn' patient.pk %}">+ Programmer une CPN</a>
         {% endif %}
     </div>
-
     <h2>Identité</h2>
     <p><strong>Numéro de dossier :</strong> {{ patient.numero_dossier }}</p>
     <p><strong>Nom :</strong> {{ patient.nom }}</p>
     <p><strong>Prénom :</strong> {{ patient.prenom }}</p>
     <p><strong>Sexe :</strong> {{ patient.get_sexe_display }}</p>
-
     {% if patient.date_naissance %}
         <p><strong>Date de naissance :</strong> {{ patient.date_naissance }}</p>
     {% endif %}
-
     {% if patient.age_declare is not None %}
         <p><strong>Âge déclaré :</strong> {{ patient.age_declare }} ans</p>
     {% endif %}
-
     <h2>Coordonnées et contact d'urgence</h2>
     <p><strong>Téléphone :</strong> {{ patient.telephone|default:"Non renseigné" }}</p>
     <p><strong>Adresse / Quartier :</strong> {{ patient.adresse_quartier|default:"Non renseignée" }}</p>
     <p><strong>Personne à contacter :</strong> {{ patient.personne_contact_nom|default:"Non renseignée" }}</p>
     <p><strong>Téléphone contact :</strong> {{ patient.personne_contact_telephone|default:"Non renseigné" }}</p>
-
     <h2>Historique des visites ({{ visites|length }})</h2>
-
     {% if visites %}
         <table>
             <thead>
@@ -65,8 +53,10 @@
                         <td>
                             {% if visite.est_payee %}
                                 Payée
+                            {% elif visite.service == "URGENCE" and visite.paiement_differe_autorise and visite.engagement_paiement and visite.autorise_par and visite.date_autorisation %}
+                                Paiement différé autorisé
                             {% elif visite.service == "URGENCE" %}
-                                Urgence (dispensée)
+                                En attente d'autorisation
                             {% else %}
                                 Non payée
                             {% endif %}
@@ -79,8 +69,17 @@
                             {% endif %}
                         </td>
                         <td>
+                            {% if visite.service == "URGENCE" and not visite.est_payee and not visite.paiement_differe_autorise %}
+                                {% if request.user.is_superuser or request.user.role == "MEDECIN_CHEF" %}
+                                    <a href="{% url 'paiements:autoriser_paiement_differe_urgence' visite.pk %}">
+                                        Autoriser le paiement différé
+                                    </a>
+                                {% endif %}
+                            {% endif %}
                             {% if request.user.is_superuser or request.user.role == "ADMIN" or request.user.role == "MEDECIN_CHEF" or request.user.role == "INFIRMIER" %}
-                                <a href="{% url 'patients:creer_consultation' patient.pk %}?visite={{ visite.pk }}">Consulter</a>
+                                <a href="{% url 'patients:creer_consultation' patient.pk %}?visite={{ visite.pk }}">
+                                    Consulter
+                                </a>
                             {% else %}
                                 -
                             {% endif %}
@@ -92,10 +91,8 @@
     {% else %}
         <p>Aucune visite enregistrée pour ce patient.</p>
     {% endif %}
-
     {% if request.user.is_superuser or request.user.role == "ADMIN" or request.user.role == "MEDECIN_CHEF" or request.user.role == "SAGE_FEMME" %}
         <h2>Suivi des consultations prénatales (CPN)</h2>
-
         {% with rendez_vous=patient.rendez_vous_cpn.all %}
             {% if rendez_vous %}
                 <table>
@@ -131,10 +128,8 @@
             {% endif %}
         {% endwith %}
     {% endif %}
-
     {% if peut_voir_consultations %}
         <h2>Consultations ({{ consultations|length }})</h2>
-
         {% if consultations %}
             <table>
                 <thead>
@@ -180,7 +175,6 @@
             <p>Aucune consultation enregistrée pour ce patient.</p>
         {% endif %}
     {% endif %}
-
     <h2>Suivi administratif</h2>
     <p><strong>Créé par :</strong>
         {% if patient.cree_par %}
@@ -191,5 +185,4 @@
     </p>
     <p><strong>Date de création :</strong> {{ patient.date_creation }}</p>
     <p><strong>Dernière mise à jour :</strong> {{ patient.date_mise_a_jour }}</p>
-
 {% endblock %}

@@ -3,6 +3,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import path
+from rest_framework.test import APIClient
 
 from accounts.models import User
 from accounts.permissions import (
@@ -162,3 +163,89 @@ class ControleDroitsParRoleTest(TestCase):
         req = self._preparer_requete("/sage-femme/", self.infirmier)
         with self.assertRaises(PermissionDenied):
             vue_sage_femme(req)
+
+class TableauDeBordAPITest(TestCase):
+
+    def setUp(self):
+        self.client = APIClient()
+
+        self.admin = User.objects.create_user(
+            username="dashboard_admin",
+            password="Password123!",
+            role=User.Role.ADMIN,
+        )
+
+        self.caissier = User.objects.create_user(
+            username="dashboard_caissier",
+            password="Password123!",
+            role=User.Role.CAISSIER,
+        )
+
+        self.infirmier = User.objects.create_user(
+            username="dashboard_infirmier",
+            password="Password123!",
+            role=User.Role.INFIRMIER,
+        )
+
+        self.reception = User.objects.create_user(
+            username="dashboard_reception",
+            password="Password123!",
+            role=User.Role.RECEPTIONNISTE,
+        )
+
+        self.medecin_chef = User.objects.create_user(
+            username="dashboard_chef",
+            password="Password123!",
+            role=User.Role.MEDECIN_CHEF,
+        )
+
+    def obtenir_dashboard(self, utilisateur):
+        self.client.force_authenticate(user=utilisateur)
+        return self.client.get("/api/dashboard/")
+
+    def test_utilisateur_non_connecte_refuse(self):
+        response = self.client.get("/api/dashboard/")
+        self.assertIn(response.status_code, [401, 403])
+
+    def test_caissier_accede_aux_indicateurs_de_caisse(self):
+        response = self.obtenir_dashboard(self.caissier)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNotNone(response.data["tickets_en_attente"])
+        self.assertIsNotNone(response.data["recettes_jour_fcfa"])
+        self.assertIsNone(response.data["medicaments_en_alerte"])
+        self.assertIsNone(response.data["mouvements_stock_jour"])
+
+    def test_infirmier_accede_aux_indicateurs_de_stock(self):
+        response = self.obtenir_dashboard(self.infirmier)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.data["tickets_en_attente"])
+        self.assertIsNone(response.data["recettes_jour_fcfa"])
+        self.assertIsNotNone(response.data["medicaments_en_alerte"])
+        self.assertIsNotNone(response.data["mouvements_stock_jour"])
+
+    def test_receptionniste_accede_aux_tickets_uniquement(self):
+        response = self.obtenir_dashboard(self.reception)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNotNone(response.data["tickets_en_attente"])
+        self.assertIsNone(response.data["recettes_jour_fcfa"])
+        self.assertIsNone(response.data["medicaments_en_alerte"])
+
+    def test_medecin_chef_accede_aux_indicateurs_autorises(self):
+        response = self.obtenir_dashboard(self.medecin_chef)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNotNone(response.data["tickets_en_attente"])
+        self.assertIsNotNone(response.data["recettes_jour_fcfa"])
+        self.assertIsNotNone(response.data["medicaments_en_alerte"])
+
+    def test_administrateur_accede_a_tous_les_indicateurs(self):
+        response = self.obtenir_dashboard(self.admin)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNotNone(response.data["tickets_en_attente"])
+        self.assertIsNotNone(response.data["recettes_jour_fcfa"])
+        self.assertIsNotNone(response.data["medicaments_en_alerte"])
+        self.assertIsNotNone(response.data["mouvements_stock_jour"])

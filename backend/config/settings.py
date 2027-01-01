@@ -158,3 +158,4 @@ REST_FRAMEWORK = {
 }
 # Autoriser Flutter Web à communiquer avec Django en développement
 CORS_ALLOW_ALL_ORIGINS = True
+LOGIN_URL = "/connexion/"

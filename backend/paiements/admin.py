@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from .models import (
+    ClotureCaisse,
     Paiement,
     Prestation,
     SequenceRecu,
@@ -69,3 +70,34 @@ class SequenceTicketAdmin(admin.ModelAdmin):
 @admin.register(SequenceRecu)
 class SequenceRecuAdmin(admin.ModelAdmin):
     list_display = ("prefixe", "annee", "dernier_numero")
+
+@admin.register(ClotureCaisse)
+class ClotureCaisseAdmin(admin.ModelAdmin):
+    list_display = (
+        "date_cloture",
+        "caissier",
+        "total_attendu",
+        "montant_declare",
+        "ecart",
+        "date_enregistrement",
+    )
+    list_filter = ("date_cloture", "caissier")
+    search_fields = ("caissier__username", "motif_ecart")
+    readonly_fields = (
+        "caissier",
+        "date_cloture",
+        "total_attendu",
+        "montant_declare",
+        "ecart",
+        "motif_ecart",
+        "date_enregistrement",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

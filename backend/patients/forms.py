@@ -146,16 +146,29 @@ class ConsultationForm(forms.ModelForm):
             "poids",
             "temperature",
             "tension",
-            "exception_urgence",
             "diagnostic",
             "traitement",
             "statut",
         ]
         widgets = {
-            "motif": forms.TextInput(attrs={"placeholder": "Ex. : Fièvre et céphalées depuis 2 jours"}),
-            "poids": forms.NumberInput(attrs={"step": "0.1", "min": "0.5", "max": "400", "placeholder": "Ex. : 68.5"}),
-            "temperature": forms.NumberInput(attrs={"step": "0.1", "min": "30.0", "max": "45.0", "placeholder": "Ex. : 38.4"}),
-            "tension": forms.TextInput(attrs={"placeholder": "Ex. : 120/80"}),
+            "motif": forms.TextInput(attrs={
+                "placeholder": "Ex. : Fièvre et céphalées depuis 2 jours"
+            }),
+            "poids": forms.NumberInput(attrs={
+                "step": "0.1",
+                "min": "0.5",
+                "max": "400",
+                "placeholder": "Ex. : 68.5"
+            }),
+            "temperature": forms.NumberInput(attrs={
+                "step": "0.1",
+                "min": "30.0",
+                "max": "45.0",
+                "placeholder": "Ex. : 38.4"
+            }),
+            "tension": forms.TextInput(attrs={
+                "placeholder": "Ex. : 120/80"
+            }),
             "diagnostic": forms.Textarea(attrs={"rows": 3}),
             "traitement": forms.Textarea(attrs={"rows": 3}),
         }
@@ -172,8 +185,10 @@ class ConsultationForm(forms.ModelForm):
         else:
             self.fields["visite"].queryset = Visite.objects.none()
 
-        self.fields["visite"].required = False
-        self.fields["visite"].empty_label = "-- Sélectionner une visite du patient --"
+        self.fields["visite"].required = True
+        self.fields["visite"].empty_label = (
+            "-- Sélectionner une visite du patient --"
+        )
 
         if not peut_valider_consultation(user):
             self.fields["statut"].choices = [
@@ -185,31 +200,40 @@ class ConsultationForm(forms.ModelForm):
     def clean_motif(self):
         motif = (self.cleaned_data.get("motif") or "").strip()
         if not motif:
-            raise forms.ValidationError("Le motif de consultation est obligatoire.")
+            raise forms.ValidationError(
+                "Le motif de consultation est obligatoire."
+            )
         return motif
 
     def clean_poids(self):
         poids = self.cleaned_data.get("poids")
         if poids is not None and (poids <= 0 or poids > 400):
-            raise forms.ValidationError("Le poids doit être compris entre 0,1 et 400 kg.")
+            raise forms.ValidationError(
+                "Le poids doit être compris entre 0,1 et 400 kg."
+            )
         return poids
 
     def clean_temperature(self):
         temperature = self.cleaned_data.get("temperature")
-        if temperature is not None and (temperature < 30 or temperature > 45):
-            raise forms.ValidationError("La température doit être comprise entre 30,0 °C et 45,0 °C.")
+        if temperature is not None and (
+            temperature < 30 or temperature > 45
+        ):
+            raise forms.ValidationError(
+                "La température doit être comprise entre 30,0 °C et 45,0 °C."
+            )
         return temperature
 
     def clean_tension(self):
         tension = (self.cleaned_data.get("tension") or "").strip()
         if tension and not TENSION_REGEX.match(tension):
-            raise forms.ValidationError("Format de tension invalide (attendu : ex. 120/80 ou 12/8).")
+            raise forms.ValidationError(
+                "Format de tension invalide (attendu : ex. 120/80 ou 12/8)."
+            )
         return tension
 
     def clean(self):
         cleaned_data = super().clean()
         visite = cleaned_data.get("visite")
-        exception_urgence = bool(cleaned_data.get("exception_urgence"))
         statut = cleaned_data.get("statut")
 
         if (
@@ -217,27 +241,25 @@ class ConsultationForm(forms.ModelForm):
             and not peut_valider_consultation(self.user)
         ):
             raise forms.ValidationError(
-                "Seul le médecin-chef ou l'administrateur peut valider une consultation."
+                "Seul le médecin-chef ou l'administrateur "
+                "peut valider une consultation."
             )
 
-        if visite and self.patient and visite.patient_id != self.patient.pk:
+        if visite is None:
+            raise forms.ValidationError(
+                "Veuillez sélectionner une visite du patient."
+            )
+
+        if self.patient and visite.patient_id != self.patient.pk:
             raise forms.ValidationError(
                 "La visite sélectionnée n'appartient pas à ce patient."
             )
 
-        if visite is not None:
-            if not (
-                visite.est_payee
-                or visite.service == Visite.Service.URGENCE
-                or exception_urgence
-            ):
-                raise forms.ValidationError(
-                    "Consultation impossible : la visite sélectionnée n'est pas payée. "
-                    "Veuillez enregistrer le paiement ou cocher l'exception d'urgence."
-                )
-        elif not exception_urgence:
+        if not visite.est_autorisee_consultation:
             raise forms.ValidationError(
-                "Veuillez rattacher une visite payée ou cocher l'exception d'urgence."
+                "Consultation impossible : cette visite n'est pas payée "
+                "et ne dispose pas d'une autorisation valide de paiement "
+                "différé en urgence."
             )
 
         return cleaned_data

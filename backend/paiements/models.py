@@ -1,4 +1,5 @@
 from decimal import Decimal
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, models, transaction
@@ -159,10 +160,12 @@ class Ticket(models.Model):
 
     def clean(self):
         super().clean()
+
         if self.visite_id and self.patient_id and self.visite.patient_id != self.patient_id:
             raise ValidationError(
                 {"visite": "La visite sélectionnée n'appartient pas au patient choisi."}
             )
+
         if self.prestation_id and self.prestation.tarif < 0:
             raise ValidationError(
                 {"prestation": "Le tarif de la prestation ne peut pas être négatif."}
@@ -171,6 +174,7 @@ class Ticket(models.Model):
     @classmethod
     def generer_numero_ticket(cls, annee=None, prefixe="TCK"):
         annee_cible = annee or timezone.localdate().year
+
         with transaction.atomic():
             seq, _ = SequenceTicket.objects.select_for_update().get_or_create(
                 prefixe=prefixe,
@@ -179,21 +183,25 @@ class Ticket(models.Model):
             )
             seq.dernier_numero += 1
             seq.save(update_fields=["dernier_numero"])
+
             return f"{prefixe}-{annee_cible:04d}-{seq.dernier_numero:05d}"
 
     def save(self, *args, **kwargs):
         self.clean()
+
         if self.prestation_id and self.montant is None:
             self.montant = self.prestation.tarif
 
         if not self.numero_ticket:
             for _ in range(5):
                 self.numero_ticket = self.generer_numero_ticket()
+
                 try:
                     with transaction.atomic():
                         return super().save(*args, **kwargs)
                 except IntegrityError:
                     self.numero_ticket = ""
+
             raise IntegrityError("Impossible de générer un numéro de ticket unique.")
 
         return super().save(*args, **kwargs)
@@ -260,6 +268,7 @@ class Paiement(models.Model):
     @classmethod
     def generer_reference_recu(cls, annee=None, prefixe="REC"):
         annee_cible = annee or timezone.localdate().year
+
         with transaction.atomic():
             seq, _ = SequenceRecu.objects.select_for_update().get_or_create(
                 prefixe=prefixe,
@@ -268,19 +277,33 @@ class Paiement(models.Model):
             )
             seq.dernier_numero += 1
             seq.save(update_fields=["dernier_numero"])
-            return f"{prefixe}-{annee_cible:04d}-{seq.dernier_numero:05d}"
 
+            return f"{prefixe}-{annee_cible:04d}-{seq.dernier_numero:05d}"
 
     def clean(self):
         super().clean()
+
         if self.ticket_id and not self.pk:
             if self.ticket.statut == Ticket.Statut.PAYE:
-                raise ValidationError({"ticket": "Ce ticket a déjà été payé."})
+                raise ValidationError(
+                    {"ticket": "Ce ticket a déjà été payé."}
+                )
+
             if self.ticket.statut == Ticket.Statut.ANNULE:
-                raise ValidationError({"ticket": "Impossible d'encaisser un ticket annulé."})
+                raise ValidationError(
+                    {"ticket": "Impossible d'encaisser un ticket annulé."}
+                )
+
         if self.montant_paye is not None and self.montant_paye <= Decimal("0.00"):
-            raise ValidationError({"montant_paye": "Le montant payé doit être supérieur à zéro."})
-        if self.ticket_id and self.montant_paye is not None and self.montant_paye < self.ticket.montant:
+            raise ValidationError(
+                {"montant_paye": "Le montant payé doit être supérieur à zéro."}
+            )
+
+        if (
+            self.ticket_id
+            and self.montant_paye is not None
+            and self.montant_paye < self.ticket.montant
+        ):
             raise ValidationError(
                 {
                     "montant_paye": (
@@ -296,20 +319,28 @@ class Paiement(models.Model):
 
     @property
     def monnaie_rendue(self):
-        if self.mode_paiement != self.ModePaiement.ESPECES or not self.ticket_id or self.montant_paye is None:
+        if (
+            self.mode_paiement != self.ModePaiement.ESPECES
+            or not self.ticket_id
+            or self.montant_paye is None
+        ):
             return Decimal("0.00")
+
         rendu = self.montant_paye - self.ticket.montant
+
         return rendu if rendu > Decimal("0.00") else Decimal("0.00")
 
     def save(self, *args, **kwargs):
         if self.montant_paye is None and self.ticket_id:
             self.montant_paye = self.ticket.montant
+
         self.clean()
 
         with transaction.atomic():
             if not self.reference_recu:
                 for _ in range(5):
                     self.reference_recu = self.generer_reference_recu()
+
                     try:
                         with transaction.atomic():
                             resultat = super().save(*args, **kwargs)
@@ -317,19 +348,120 @@ class Paiement(models.Model):
                     except IntegrityError:
                         self.reference_recu = ""
                 else:
-                    raise IntegrityError("Impossible de générer une référence de reçu unique.")
+                    raise IntegrityError(
+                        "Impossible de générer une référence de reçu unique."
+                    )
             else:
                 resultat = super().save(*args, **kwargs)
 
             if self.statut_transaction == self.StatutTransaction.CONFIRME:
                 ticket = self.ticket
+
                 if ticket.statut != Ticket.Statut.PAYE:
                     ticket.statut = Ticket.Statut.PAYE
                     ticket.save(update_fields=["statut"])
 
                 visite = ticket.visite
+
                 if not visite.est_payee:
                     visite.est_payee = True
                     visite.save(update_fields=["est_payee"])
 
             return resultat
+
+
+class ClotureCaisse(models.Model):
+    caissier = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="clotures_caisse",
+        verbose_name="Caissier",
+    )
+
+    date_cloture = models.DateField(
+        default=timezone.localdate,
+        verbose_name="Date de clôture",
+    )
+
+    total_attendu = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        verbose_name="Total attendu (FCFA)",
+    )
+
+    montant_declare = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        verbose_name="Montant déclaré (FCFA)",
+    )
+
+    ecart = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        verbose_name="Écart (FCFA)",
+    )
+
+    motif_ecart = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="Motif de l'écart",
+    )
+
+    date_enregistrement = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name="Date et heure d'enregistrement",
+    )
+
+    class Meta:
+        ordering = ["-date_cloture", "-date_enregistrement"]
+        verbose_name = "Clôture de caisse"
+        verbose_name_plural = "Clôtures de caisse"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["caissier", "date_cloture"],
+                name="unique_cloture_caissier_jour",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+
+        if self.total_attendu < Decimal("0.00"):
+            raise ValidationError(
+                {"total_attendu": "Le total attendu ne peut pas être négatif."}
+            )
+
+        if self.montant_declare < Decimal("0.00"):
+            raise ValidationError(
+                {"montant_declare": "Le montant déclaré ne peut pas être négatif."}
+            )
+
+        self.ecart = self.montant_declare - self.total_attendu
+
+        if self.ecart != Decimal("0.00") and not self.motif_ecart.strip():
+            raise ValidationError(
+                {"motif_ecart": "Un motif est obligatoire en cas d'écart."}
+            )
+
+    def save(self, *args, **kwargs):
+        if self.pk and ClotureCaisse.objects.filter(pk=self.pk).exists():
+            raise ValidationError(
+                "Une clôture enregistrée ne peut pas être modifiée."
+            )
+
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError(
+            "Une clôture de caisse enregistrée ne peut pas être supprimée."
+        )
+
+    def __str__(self):
+        return (
+            f"Clôture du {self.date_cloture} "
+            f"- {self.caissier} "
+            f"({self.ecart} FCFA)"
+        )
