@@ -78,3 +78,11 @@ medecin_chef_requis = roles_requis(
     autoriser_superuser=True,
     message_refus="Accès refusé : cette page est réservée au médecin-chef.",
 )
+
+soins_requis = roles_requis(
+    User.Role.INFIRMIER,
+    User.Role.SAGE_FEMME,
+    User.Role.MEDECIN_CHEF,
+    autoriser_superuser=True,
+    message_refus="Accès refusé : seuls l'infirmier, la sage-femme ou le médecin-chef peuvent gérer les consultations.",
+)

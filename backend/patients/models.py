@@ -1,6 +1,7 @@
 import re
 from datetime import timedelta
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
@@ -342,6 +343,24 @@ class Consultation(models.Model):
         default=False,
         verbose_name="Exception d'urgence (dispense de paiement préalable)",
     )
+    engagement_paiement_differe = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="Engagement de paiement différé (urgence)",
+    )
+    autorise_differe_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="consultations_differe_autorisees",
+        verbose_name="Paiement différé autorisé par",
+    )
+    date_autorisation_differe = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Date d'autorisation du paiement différé",
+    )
     diagnostic = models.TextField(
         blank=True,
         default="",
@@ -375,6 +394,14 @@ class Consultation(models.Model):
         blank=True,
         verbose_name="Date de validation",
     )
+    valide_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="consultations_validees",
+        verbose_name="Validée par",
+    )
 
     class Meta:
         ordering = ["-date_consultation", "-id"]
@@ -384,11 +411,61 @@ class Consultation(models.Model):
     def __str__(self):
         return f"Consultation #{self.pk} - {self.patient.numero_dossier} ({self.get_statut_display()})"
 
+    def clean(self):
+        erreurs = {}
+
+        if not (self.motif or "").strip():
+            erreurs["motif"] = "Le motif de consultation est obligatoire."
+
+        if self.poids is not None and self.poids <= 0:
+            erreurs["poids"] = "Le poids doit être supérieur à 0 kg."
+
+        if self.temperature is not None and not (30.0 <= float(self.temperature) <= 45.0):
+            erreurs["temperature"] = "La température doit être comprise entre 30,0 °C et 45,0 °C."
+
+        if self.statut == self.Statut.VALIDEE and not (self.diagnostic or "").strip():
+            erreurs["diagnostic"] = "Le diagnostic est obligatoire pour valider une consultation."
+
+        if erreurs:
+            raise ValidationError(erreurs)
+
     def valider(self):
         self.statut = self.Statut.VALIDEE
         if not self.date_validation:
             self.date_validation = timezone.now()
         self.save(update_fields=["statut", "date_validation"])
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            original = type(self).objects.filter(pk=self.pk).first()
+            if original and original.statut == self.Statut.VALIDEE:
+                update_fields = kwargs.get("update_fields")
+                champs_verrouilles = (
+                    "patient_id",
+                    "visite_id",
+                    "motif",
+                    "poids",
+                    "temperature",
+                    "tension",
+                    "exception_urgence",
+                    "engagement_paiement_differe",
+                    "diagnostic",
+                    "traitement",
+                    "statut",
+                )
+                modifie = any(
+                    getattr(original, champ) != getattr(self, champ)
+                    for champ in champs_verrouilles
+                )
+                autorise_validation = (
+                    update_fields is not None
+                    and set(update_fields).issubset({"statut", "date_validation", "valide_par"})
+                )
+                if modifie and not autorise_validation:
+                    raise ValidationError(
+                        "Une consultation validée ne peut pas être modifiée directement. Ajoutez un avenant."
+                    )
+        return super().save(*args, **kwargs)
 
 
 class AvenantConsultation(models.Model):
